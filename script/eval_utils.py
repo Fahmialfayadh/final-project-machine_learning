@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.inspection import permutation_importance
 
 BUCKET_EDGES = [0, 10, 20, 30, 50, 100, np.inf]
 BUCKET_LABELS = ["<10", "10-20", "20-30", "30-50", "50-100", "≥100"]
@@ -20,6 +21,7 @@ PERSISTENCE_COL = "pm2_5_mean"
 
 MODEL_COLOR = "#2a9d8f"
 BASELINE_COLOR = "#264653"
+PERMUTATION_SEED = 42
 
 
 def make_predictions(
@@ -98,8 +100,21 @@ def bucket_table(pred: pd.DataFrame) -> pd.DataFrame:
     return frame.groupby("bucket", observed=True).agg(**aggs).round(2).reset_index()
 
 
-def evaluate(pred: pd.DataFrame, *, label: str | None = None, show: bool = True) -> pd.DataFrame:
-    """Draw the shared 2x2 dashboard and return the summary table."""
+def evaluate(
+    pred: pd.DataFrame,
+    *,
+    label: str | None = None,
+    show: bool = True,
+    model=None,
+    X: pd.DataFrame | None = None,
+    features: list[str] | None = None,
+    importance_repeats: int = 5,
+) -> pd.DataFrame:
+    """Draw the shared 2x2 dashboard and return the summary table.
+
+    Pass `model` and its feature frame `X` (same rows as `pred`) to also draw
+    permutation importance: the MAE increase when one feature is shuffled.
+    """
     label = label or str(pred["label"].iloc[0])
     fig, axes = plt.subplots(2, 2, figsize=(13, 9))
     _plot_parity(pred, axes[0, 0])
@@ -110,7 +125,89 @@ def evaluate(pred: pd.DataFrame, *, label: str | None = None, show: bool = True)
     fig.tight_layout()
     if show:
         plt.show()
+
+    if model is not None:
+        if X is None:
+            raise ValueError("X is required when model is given")
+        if len(X) != len(pred):
+            raise ValueError(f"X has {len(X)} rows but pred has {len(pred)}")
+        _plot_importance(model, X, features, importance_repeats, pred["y_true"].to_numpy(), show=show)
+
     return summary_table(pred)
+
+
+def _plot_importance(model, X, features, repeats: int, y_true, *, show: bool = True) -> None:
+    """Permutation importance (ΔMAE) so Ridge, RF, XGBoost, and xRFM share one view."""
+    features = list(features or getattr(X, "columns", range(np.asarray(X).shape[1])))
+    if len(features) != np.asarray(X).shape[1]:
+        raise ValueError(f"{len(features)} feature names for {np.asarray(X).shape[1]} columns")
+
+    result = permutation_importance(
+        model,
+        X,
+        y_true,
+        scoring="neg_mean_absolute_error",
+        n_repeats=repeats,
+        random_state=PERMUTATION_SEED,
+        n_jobs=1,  # GPU models cannot be pickled into joblib workers
+    )
+    table = (
+        pd.DataFrame(
+            {
+                "feature": features,
+                "importance": result.importances_mean,
+                "std": result.importances_std,
+            }
+        )
+        .sort_values("importance")
+        .reset_index(drop=True)
+    )
+
+    fig, ax = plt.subplots(figsize=(8, 0.42 * len(table) + 1.4))
+    ax.barh(table["feature"], table["importance"], xerr=table["std"], color=MODEL_COLOR, ecolor=BASELINE_COLOR)
+    ax.axvline(0, lw=1, color="black")
+    for row, value in enumerate(table["importance"]):
+        ax.text(value, row, f" {value:.2f} ", va="center", ha="left" if value >= 0 else "right", fontsize=8)
+    ax.set(
+        xlabel="ΔMAE when shuffled (µg/m³)",
+        ylabel="",
+        title="Feature importance · permutation on validation",
+    )
+    fig.tight_layout()
+    if show:
+        plt.show()
+
+
+def compare_models(*predictions: pd.DataFrame, show: bool = True) -> pd.DataFrame:
+    """Rank models on the same rows; the dashed line marks persistence MAE.
+
+    `evaluate` stays per model so every dashboard keeps the model-vs-persistence
+    layout. Pass one frame per model here for the cross-model view.
+    """
+    if not predictions:
+        raise ValueError("pass at least one prediction frame")
+
+    rows = [
+        {"model": str(pred["label"].iloc[0]), **regression_metrics(pred["y_true"], pred["y_pred"])}
+        for pred in predictions
+    ]
+    table = pd.DataFrame(rows).sort_values("MAE").reset_index(drop=True)
+    table["n"] = table["n"].astype(int)
+
+    if show:
+        fig, ax = plt.subplots(figsize=(7.5, 0.5 * len(table) + 1.2))
+        sns.barplot(data=table, x="MAE", y="model", color=MODEL_COLOR, ax=ax)
+        title = "Model comparison · validation"
+        if "persistence" in predictions[0]:
+            baseline = predictions[0]
+            persistence_mae = float((baseline["y_true"] - baseline["persistence"]).abs().mean())
+            ax.axvline(persistence_mae, ls="--", lw=1, color=BASELINE_COLOR)
+            title += f" (dashed = persistence {persistence_mae:.2f})"
+        ax.set(xlabel="MAE (µg/m³)", ylabel="", title=title)
+        fig.tight_layout()
+        plt.show()
+
+    return table.round({"MAE": 2, "RMSE": 2, "R2": 3})
 
 
 def _plot_parity(pred: pd.DataFrame, ax) -> None:
