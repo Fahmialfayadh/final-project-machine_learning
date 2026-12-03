@@ -1,209 +1,150 @@
 # Laporan Eksperimen 2 — e2 (+Lag)
 
-Notebook: `experiments/experiment2/experiment2.ipynb`
-Split evaluasi: validation `2026-01-15` – `2026-05-31` · 4.247 city-days · 31 kota
+Notebook: `experiments/experiment2/experiment2.ipynb` · Evaluasi: `val` (`4.247` city-days)
 
 ---
 
-## 1. Ringkasan
+## 1. Ringkasan Hasil e2
 
 | Model | MAE | RMSE | R² | n |
 |---|---:|---:|---:|---:|
-| XGBoost | **3,91** | 6,05 | 0,868 | 4.247 |
-| Random Forest | 3,92 | 6,06 | 0,868 | 4.247 |
-| xRFM | 3,95 | 6,11 | 0,866 | 4.247 |
-| Ridge | 3,97 | **6,05** | 0,868 | 4.247 |
+| XGBoost | **3,79** | 5,86 | 0,876 | 4.247 |
+| Random Forest | 3,80 | 5,88 | 0,876 | 4.247 |
+| xRFM | 3,83 | 5,91 | 0,875 | 4.247 |
+| Ridge | 3,85 | **5,84** | **0,877** | 4.247 |
 | Persistence | 4,23 | 6,58 | 0,844 | 4.247 |
 
-- Keempat model mengalahkan persistence, tapi marginnya kecil: MAE turun 6,2%–7,6%.
-- Selisih antar model hanya 0,06 MAE (±1,5%) → secara praktis setara.
-- XGBoost terbaik di MAE; Ridge menyamai RMSE terbaik dengan model paling sederhana.
-- Fitur dominan `pm2_5_mean` (ΔMAE 8,85–10,00), kontribusi lag dan fitur lain satu orde lebih kecil.
-- Di bucket ≥100 µg/m³ model kalah dari persistence, tetapi bucket itu hanya berisi 6 baris.
+- Keempat model mengalahkan persistence (`-9,0%` sampai `-10,4%` MAE), dan secara praktis setara (`selisih 0,06 MAE`).
+- Penambahan `pm2_5_max` dan gas polutan lengkap (`NO₂`, `SO₂`, `O₃`) mendorong perbaikan besar dibanding uji awal 12 fitur (`3,91–3,97` → `3,79–3,85` MAE).
+- Pada segmen ekstrem `≥100 µg/m³` (`n=6`), hanya xRFM (`10,84` MAE) yang mengalahkan persistence (`11,70` MAE).
 
 ---
 
-## 2. Konfigurasi Eksperimen
+## 2. Feature Engineering & Snapshot Kode (Siap Copas ke e3 / e4)
 
-### 2.1 Data dan split
+Tambahan fitur di `e2` mencakup **11 fitur base `e1`** + **5 lag `pm2_5_mean`** (`1, 2, 3, 7, 14` hari) + **2 selisih lag** (`diff1`, `diff7`) = **18 fitur**.
 
-| Split | Periode (target date) | Baris | Kota | Mean PM2.5 | Max PM2.5 |
-|---|---|---:|---:|---:|---:|
-| Train | 2022-08-05 – 2025-12-31 | 38.595 | 31 | 19,09 | 278,13 |
-| Validation | 2026-01-15 – 2026-05-31 | 4.247 | 31 | 19,62 | 110,27 |
-| Test | 2026-06-15 – 2026-11-15 | 4.774 | 31 | 40,56 | 1.228,37 |
-| Gap | di antara blok | 868 | – | – | – |
+### Snapshot Cell Feature Engineering (Section 2 — sebelum split)
 
-Target: `y(c, t+1) = pm2_5_mean` hari berikutnya. Fitur memakai nilai ≤ t.
+```python
+# implementasi experiment 2: lag pm2_5_mean (1, 2, 3, 7, 14) + lag diff (1, 7)
+for lag in (1, 2, 3, 7, 14):
+    df[f"pm2_5_lag{lag}"] = df.groupby("city", observed=True)["pm2_5_mean"].shift(lag)
 
-### 2.2 Fitur e2 (12)
+df["pm2_5_diff1"] = df["pm2_5_mean"] - df["pm2_5_lag1"]
+df["pm2_5_diff7"] = df["pm2_5_mean"] - df["pm2_5_lag7"]
+```
 
-`pm2_5_mean`, `pm10_mean`, `carbon_monoxide_mean`, `uv_index_mean`, `dust_mean`, `latitude`, `longitude`, `pm2_5_lag1`, `pm2_5_lag2`, `pm2_5_lag3`, `pm2_5_lag7`, `pm2_5_lag14`
+### Snapshot `FEATURES` (Section 5)
 
-Lag dihitung per kota (`groupby("city").shift(k)`) pada data sebelum split, sehingga baris val/test tetap punya riwayat.
+```python
+FEATURES = [
+    "pm2_5_mean",
+    "pm2_5_max",
+    "pm10_mean",
+    "carbon_monoxide_mean",
+    "nitrogen_dioxide_mean",
+    "sulphur_dioxide_mean",
+    "ozone_mean",
+    "dust_mean",
+    "uv_index_mean",
+    "latitude",
+    "longitude",
+    "pm2_5_lag1",
+    "pm2_5_lag2",
+    "pm2_5_lag3",
+    "pm2_5_lag7",
+    "pm2_5_lag14",
+    "pm2_5_diff1",
+    "pm2_5_diff7",
+]
+```
 
-### 2.3 Tuning
+*Catatan untuk `e3`/`e4`: `frame` train valid berisi `38.161` baris setelah `dropna` (`434` baris awal lag dibuang), sedangkan `val` (`4.247`) dan `test` (`4.774`) punya `0` NaN.*
 
-| Item | Nilai |
-|---|---|
-| Metode | Optuna TPE, `seed=42` |
-| Trial | 10 per model, `timeout=1800` |
-| Validasi | Walk-forward 4 fold, window val 120 hari, gap 14 hari |
-| Objektif | Rata-rata MAE val antar fold |
-| Refit | Parameter terbaik di-fit ulang pada seluruh train, lalu dievaluasi di val |
-
-Parameter terbaik:
+### Parameter Terbaik Optuna (Khusus e2)
 
 | Model | Parameter |
 |---|---|
-| Ridge | `alpha=17,7188` |
-| Random Forest | `n_estimators=400`, `min_samples_leaf=20`, `max_features=0,8124` |
+| Ridge | `alpha=506,1577` |
+| Random Forest | `n_estimators=400`, `min_samples_leaf=4`, `max_features=0,4092` |
 | XGBoost | `n_estimators=400`, `learning_rate=0,01995`, `max_depth=6`, `subsample=0,6456` |
 | xRFM | `n_trees=1`, `max_leaf_size=2.303`, `bandwidth=21,855`, `reg=0,01102` |
 
-### 2.4 Anti-leakage
-
-- Semua fitur memakai nilai ≤ t; target hanya `t+1`.
-- Split memakai batas `target_date` yang sama untuk 31 kota.
-- Ada gap 14 hari antar blok agar lag/rolling tidak menyambung ke periode evaluasi.
-- Scaling hanya di-fit pada data latih: `Pipeline(StandardScaler, Ridge)` dan scaler internal `XRFMWrapperFM`.
-- Baris dengan NaN fitur (434 baris awal lag per kota) dibuang sebelum tuning dan refit.
-
 ---
 
-## 3. Metrik
-
-| Metrik | Definisi |
-|---|---|
-| MAE | rata-rata `|y − ŷ|` |
-| RMSE | akar rata-rata `(y − ŷ)²`, sensitif terhadap error ekstrem |
-| R² | proporsi variansi target yang dijelaskan model |
-| Persistence | `ŷ(t+1) = pm2_5_mean(t)`, dihitung ulang dari baris yang sama |
-
----
-
-## 4. RQ1 — Perbandingan Model
-
-### 4.1 Tabel perbandingan
+## 3. Perbandingan Model (RQ1)
 
 ![Perbandingan MAE antar model](figures/comparison_mae.png)
 
-### 4.2 Dashboard per model
-
 **XGBoost**
-
 ![Evaluasi XGBoost](figures/eval_xgb.png)
 
 **Random Forest**
-
 ![Evaluasi Random Forest](figures/eval_rf.png)
 
 **xRFM**
-
 ![Evaluasi xRFM](figures/eval_xrfm.png)
 
 **Ridge**
-
 ![Evaluasi Ridge](figures/eval_ridge.png)
 
-Pola yang sama di keempat dashboard:
-
-- Parity rapat di sekitar garis diagonal pada rentang 0–60 µg/m³; sebaran melebar di atas 80 µg/m³.
-- MAE naik monoton per bucket aktual: ±2 µg/m³ di bucket `<10` sampai ±10 µg/m³ di `50–100`.
-- Kurva harian rata-rata 31 kota mengikuti aktual dengan baik; error terlihat pada lonjakan tajam (Feb, Mar, Mei 2026).
-- MAE per kota bervariasi >7×: kota Jawa paling sulit, Indonesia timur paling mudah.
-
-### 4.3 MAE per kota
-
-Dibaca dari dashboard (pola serupa di keempat model); nilai dibulatkan.
-
-| Paling sulit | MAE | Paling mudah | MAE |
-|---|---:|---|---:|
-| Yogyakarta | ±11,1 | Ambon | ±1,4 |
-| Jakarta | ±9,9 | Sorong | ±1,6 |
-| Bandung | ±8,7 | Jayapura | ±1,7 |
-| Serang | ±7,7 | Kupang | ±1,7 |
-| Surabaya | ±7,6 | Ternate | ±1,8 |
-
-Kota dengan rata-rata PM2.5 tinggi (Jawa) punya error absolut paling besar, sementara kota dengan level rendah mendekati sempurna.
+Temuan spesifik pada `e2`:
+- Model kalah tipis dari persistence di bucket `<10` (`n=1.378`: ~`2,0` vs ~`1,85`), lalu unggul konsisten di `10–100 µg/m³` (`50–100`, `n=297`: `9,1–9,9` vs `10,9`).
+- Error per kota tetap timpang >7×: tertinggi di Jawa (`Yogyakarta ±10,7–11,1`, `Jakarta ±9,6–10,0`, `Bandung ±7,5–8,0`, `Serang ±7,4–7,9`, `Surabaya ±7,2–7,9`), terendah di Indonesia timur (`Ambon ±1,0–1,1`, `Jayapura ±1,2–1,3`, `Sorong ±1,2–1,4`, `Kupang ±1,3–1,4`, `Ternate ±1,3–1,5`).
 
 ---
 
-## 5. RQ2 — Kontribusi Fitur
+## 4. Kontribusi Fitur e2 (RQ2)
 
-Permutation importance pada validation: kenaikan MAE saat satu fitur diacak (5 repeat). Satuan µg/m³, jadi bisa dibandingkan langsung dengan MAE tabel.
+Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 
 | Fitur | XGBoost | Random Forest | xRFM | Ridge |
 |---|---:|---:|---:|---:|
-| pm2_5_mean | **10,00** | **8,10** | **9,65** | **8,85** |
-| pm2_5_lag1 | 0,44 | 0,03 | 0,56 | 0,32 |
-| pm2_5_lag7 | 0,18 | 0,11 | 0,27 | 0,37 |
-| carbon_monoxide_mean | 0,17 | 0,04 | 0,20 | 0,17 |
-| pm2_5_lag14 | 0,17 | 0,09 | 0,17 | 0,27 |
-| pm10_mean | 0,14 | 0,33 | 0,28 | 0,00 |
-| pm2_5_lag3 | 0,12 | 0,05 | 0,09 | 0,24 |
-| longitude | 0,11 | 0,07 | 0,34 | 0,04 |
-| latitude | 0,08 | 0,01 | 0,22 | 0,01 |
-| uv_index_mean | 0,03 | 0,01 | 0,04 | −0,00 |
-| pm2_5_lag2 | 0,03 | 0,01 | 0,19 | 0,13 |
-| dust_mean | 0,00 | 0,00 | 0,00 | 0,00 |
+| `pm2_5_mean` | **5,53** | **3,57** | 0,52 | 0,95 |
+| `pm2_5_max` | 1,89 | 1,90 | **3,15** | **1,83** |
+| `pm10_mean` | 0,05 | 0,32 | 0,24 | 0,19 |
+| `nitrogen_dioxide_mean` | 0,17 | 0,04 | 0,12 | 0,07 |
+| `carbon_monoxide_mean` | 0,06 | 0,02 | 0,10 | 0,13 |
+| `sulphur_dioxide_mean` | 0,04 | 0,03 | 0,07 | 0,09 |
+| `ozone_mean` | 0,04 | 0,04 | 0,13 | 0,04 |
+| `uv_index_mean` | 0,02 | 0,01 | 0,02 | −0,00 |
+| `dust_mean` | −0,00 | −0,00 | 0,01 | −0,00 |
+| `longitude` | 0,06 | 0,04 | 0,33 | 0,01 |
+| `latitude` | 0,04 | 0,01 | 0,25 | 0,00 |
+| `pm2_5_lag1` | 0,07 | 0,03 | 0,33 | 0,65 |
+| `pm2_5_lag2` | 0,02 | 0,03 | 0,15 | 0,17 |
+| `pm2_5_lag3` | 0,11 | 0,04 | 0,10 | 0,23 |
+| `pm2_5_lag7` | 0,13 | 0,07 | 0,41 | 0,72 |
+| `pm2_5_lag14` | 0,12 | 0,09 | 0,18 | 0,27 |
+| `pm2_5_diff1` | 0,01 | 0,01 | 0,17 | 0,28 |
+| `pm2_5_diff7` | −0,00 | −0,00 | 0,02 | 0,06 |
 
 ![Importance XGBoost](figures/importance_xgb.png)
 ![Importance Random Forest](figures/importance_rf.png)
 ![Importance xRFM](figures/importance_xrfm.png)
 ![Importance Ridge](figures/importance_ridge.png)
 
-Pembacaan:
-
-1. `pm2_5_mean` mendominasi di semua model (8,10–10,00), sementara seluruh lag digabung hanya 0,3–1,4. Model pada dasarnya mempelajari koreksi kecil terhadap persistence.
-2. `pm2_5_lag1` paling berguna di xRFM (0,56), sedangkan Ridge lebih memanfaatkan lag menengah (`lag7` 0,37, `lag14` 0,27).
-3. `pm10_mean` penting untuk RF (0,33) dan xRFM (0,28), tetapi nol untuk Ridge — konsisten dengan multikolinearitas PM10–PM2.5 (r = 0,98): model linear membagi kontribusinya ke `pm2_5_mean`.
-4. `uv_index_mean` dan `dust_mean` praktis tidak berkontribusi (≤0,04 dan ±0,00).
-5. `longitude`/`latitude` kecil, tetapi konsisten positif di semua model (0,01–0,34).
+- **`pm2_5_max` dominan**: langsung menempati posisi `#1` di xRFM (`3,15`) dan Ridge (`1,83`), serta `#2` di XGBoost (`1,89`) dan RF (`1,90`).
+- **Kontribusi lag**: paling terasa di Ridge (`lag7` `0,72`, `lag1` `0,65`, `lag14` `0,27`, `lag3` `0,23`) dan xRFM (`lag7` `0,41`, `lag1` `0,33`).
+- **`pm2_5_diff1` & `pm2_5_diff7`**: terbaca hampir `0` pada permutation importance XGBoost/RF (`0,01` / `−0,00`) karena bersifat kolinear langsung dengan `pm2_5_mean`, `lag1`, dan `lag7` yang masih utuh saat diacak; di Ridge (`diff1` `0,28`) dan xRFM (`diff1` `0,17`) tetap terpakai. Untuk `e3`/`e4`, fitur `diff` bisa dipertahankan atau dilepas tanpa efek berarti pada tree model.
+- **`uv_index_mean` & `dust_mean`**: kontribusi praktis nol (`≤0,02`) di keempat model.
 
 ---
 
-## 6. RQ3 — Error Ekstrem dan Drift
+## 5. Segmen Ekstrem pada Validation (RQ3)
 
 | Segmen | XGBoost | Random Forest | xRFM | Ridge | Persistence |
 |---|---:|---:|---:|---:|---:|
-| MAE `<100` (n=4.241) | 3,89 | 3,90 | 3,93 | 3,96 | 4,22 |
-| MAE `≥100` (n=6) | 17,58 | 18,82 | 13,32 | 16,58 | 11,70 |
-| RMSE `≥100` | 20,04 | 21,11 | 17,50 | 17,90 | 14,86 |
-
-- Pada hari normal model unggul 0,26–0,33 MAE dari persistence.
-- Pada 6 hari ≥100 µg/m³, semua model kalah dari persistence; xRFM paling tahan (13,32 vs 11,70).
-- Bucket `50–100` (n=297) justru menang tipis: model 9,7–10,5 vs persistence 10,9.
-- Val 2026 (Jan–Mei) hanya memuat 6 baris ekstrem (max 110,27). Stress-test drift sebenarnya ada di test (`2026-06-15`–`2026-11-15`, mean 40,56, max 1.228) dan **belum dievaluasi** di laporan ini.
+| MAE `<100` (`n=4.241`) | **3,77** | 3,78 | 3,82 | 3,83 | 4,22 |
+| RMSE `<100` (`n=4.241`) | 5,82 | 5,85 | 5,89 | **5,80** | 6,57 |
+| MAE `≥100` (`n=6`) | 15,57 | 17,18 | **10,84** | 18,02 | 11,70 |
+| RMSE `≥100` (`n=6`) | 19,41 | 18,89 | **12,65** | 18,88 | 14,86 |
 
 ---
 
-## 7. Kesimpulan
+## 6. Kesimpulan e2
 
-1. Untuk e2 (+Lag), keempat model setara: XGBoost 3,91 · RF 3,92 · xRFM 3,95 · Ridge 3,97 MAE, semuanya di bawah persistence 4,23.
-2. Kompleksitas model tidak memberi keuntungan berarti; Ridge dengan 12 fitur sudah menyamai boosting dan kernel.
-3. Sinyal utama ada di level PM2.5 hari ini (`pm2_5_mean`), bukan di lag tambahan.
-4. Model belum bisa mengalahkan persistence pada hari ekstrem; keunggulan hanya muncul di rentang 10–100 µg/m³.
-5. Klaim performa harus dibatasi pada validation Jan–Mei 2026; periode karhutla Jun–Nov 2026 belum diuji.
-
----
-
-## 8. Keterbatasan
-
-- **Periode evaluasi.** Validation hanya Jan–Mei 2026. Angka persistence di sini 4,23, bukan 6,80 seperti di proposal (proposal memakai seluruh 2026, 9.889 baris).
-- **Bucket ekstrem.** `≥100` hanya 6 baris; selisih MAE di bucket itu tidak cukup untuk klaim signifikansi.
-- **Deviasi fitur dari rencana.** Rencana e2 = 9 polutan/cuaca + lat/lon + lag. Yang dijalankan 12 fitur: hanya 5 polutan/cuaca (`pm2_5_mean`, `pm10_mean`, `CO`, `uv_index`, `dust`), tanpa `pm2_5_max`, `NO₂`, `SO₂`, `O₃`.
-- **Permutation importance** mengukur kontribusi prediktif, bukan kausalitas; fitur yang berkorelasi tinggi saling berbagi kontribusi.
-- **Belum ada ensemble** (Simple Avg, Blending, Stacking) dan belum ada evaluasi test split di laporan ini.
-
----
-
-## 9. Reproduksi
-
-1. Buka `experiments/experiment2/experiment2.ipynb`, jalankan berurutan dari cell data sampai split.
-2. `script/` harus ada di `sys.path` (sudah di-handle cell import).
-3. Tuning: cell `study_xrfm`, `study_ridge`, `study_xgb`, `study_rf`. Seed 42, 10 trial, `timeout=1800`.
-4. Refit + evaluasi: satu cell per model; `evaluate(..., model=..., X=val_df[FEATURES])` menghasilkan dashboard dan importance.
-5. Ringkasan antar model: `compare_models(val_pred_xrfm, val_pred_ridge, val_pred_xgb, val_pred_rf)`.
-
-Gambar di laporan ini diekspor dari output notebook ke `experiments/experiment2/figures/`.
+1. Melengkapi `e2` dengan seluruh 11 fitur base `e1` + lag (`18` fitur) menurunkan MAE ke `3,79–3,85` (margin `9,0%–10,4%` atas persistence), dengan `pm2_5_max` sebagai pembeda terbesar.
+2. Keempat model setara secara keseluruhan (`XGB 3,79` · `RF 3,80` · `xRFM 3,83` · `Ridge 3,85`), dengan xRFM paling tahan pada `6` baris `≥100` di validation (`10,84` vs persistence `11,70`).
+3. Artefak terlatih tersimpan di `experiments/experiment2/model/` (`best_xrfm_model_e2.pkl` sudah diserialisasi ke CPU).
