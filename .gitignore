@@ -230,3 +230,4 @@ notes/
 # Large model binary (>100 MB GitHub limit)
 experiments/experiment2/model/best_rf_model_e2.pkl
 experiments/experiment3/model/best_rf_model_e3.pkl
+experiments/experiment4/model/best_rf_model_e4.pkl
