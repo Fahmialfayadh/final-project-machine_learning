@@ -1,0 +1,17 @@
+# Optional GPU Random Forest backend (Linux + NVIDIA GPU, CUDA 12).
+#
+# cuML has no CPU-only build and does not publish wheels for every Python
+# version. Use a Python version supported by your RAPIDS release (e.g. 3.12 or
+# 3.13) if a 3.14 wheel is not available. This file is kept separate from
+# requirements.txt so CPU-only installs stay unaffected.
+#
+# Install the CPU requirements first, then this file:
+#   pip install -r requirements.txt
+#   pip install -r requirements-gpu.txt
+#
+# The notebooks auto-detect cuML + a CUDA device and fall back to scikit-learn
+# otherwise. Force CPU with `export RF_BACKEND=sklearn`.
+#
+# cuML >= 26.08 defaults max_depth to None (unlimited), matching scikit-learn.
+# Conda alternative: conda install -c rapidsai -c conda-forge -c nvidia cuml=26.08
+cuml-cu12>=26.8
