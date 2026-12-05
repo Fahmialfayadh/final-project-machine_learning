@@ -208,16 +208,16 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 
 ## 7. OOD Karhutla (test)
 
-| Model | MAE OOD |
-|---|---:|
-| Persistence | 9,49 |
-| Ridge | **9,26** |
-| XGBoost | 12,13 |
-| Random Forest | 12,18 |
-| xRFM | 14,62 |
-| Ensemble Avg | 11,70 |
-| Ensemble Blend | 10,88 |
-| Ensemble Stack | 10,76 |
+| model | e2 | e3 | e4 |
+|---|---:|---:|---:|
+| persistence | 9,49 | 9,49 | 9,49 |
+| ridge | 9,17 | 9,24 | 9,26 |
+| rf | 12,93 | 12,22 | 12,18 |
+| xgb | 12,75 | 12,13 | 12,13 |
+| xrfm | 14,80 | 14,19 | 14,62 |
+| ens avg | 11,67 | 11,61 | 11,70 |
+| ens blend | 10,71 | 10,75 | 10,88 |
+| ens stack | 9,92 | 10,63 | 10,76 |
 
 - **Ridge satu-satunya yang mengalahkan persistence** (`9,26` vs `9,49`, `-2,4%`); model nonlinear jatuh (`12,13–14,62`).
 - **Ensemble tidak memperbaiki drift**: semua varian di atas persistence dan Ridge (`10,76–11,70`).
