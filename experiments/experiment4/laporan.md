@@ -1,8 +1,6 @@
 # Laporan Eksperimen 4 — e4 (+Ctx: City Encoding & Calendar)
 
-Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247` city-days) dan OOD `test` (`4.774` city-days)
-
-> Catatan backend: notebook memakai `script/model_utils.py`. Run terbaru memakai backend cuML (GPU) untuk Random Forest; hasil run CPU dapat berbeda tipis karena split berbasis histogram.
+Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247` city-days)
 
 ---
 
@@ -10,19 +8,16 @@ Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247
 
 | Model | MAE | RMSE | R² | n |
 |---|---:|---:|---:|---:|
-| Ensemble Avg | **3,19** | **4,90** | **0,914** | 4.247 |
-| Ensemble Blend | 3,20 | 4,91 | 0,913 | 4.247 |
-| Ensemble Stack | 3,20 | 4,92 | 0,913 | 4.247 |
-| XGBoost | 3,21 | 4,94 | 0,912 | 4.247 |
-| Random Forest | 3,22 | 5,00 | 0,910 | 4.247 |
-| xRFM | 3,29 | 5,00 | 0,910 | 4.247 |
+| XGBoost | **3,21** | **4,93** | **0,912** | 4.247 |
+| Random Forest | 3,24 | 5,02 | 0,909 | 4.247 |
 | Ridge | 3,29 | 5,04 | 0,909 | 4.247 |
+| xRFM | 3,31 | 5,05 | 0,909 | 4.247 |
 | Persistence | 4,23 | 6,58 | 0,844 | 4.247 |
 
-- Penambahan fitur konteks `e4` (target encoding kota + 7 fitur kalender `t+1`, total **35 fitur**) menghasilkan MAE model tunggal **`3,21–3,29`** dan ensemble Avg **`3,19`**.
-- Margin atas persistence: model tunggal **`-22,2%` sampai `-24,1%`**, ensemble Avg **`-24,6%`**; R² XGBoost `0,912` dan ensemble Avg `0,914`.
-- **Ensemble Avg** terbaik keseluruhan (`3,19` · `4,90` · `0,914`). Di antara model tunggal, **XGBoost** unggul (`3,21` · `4,94` · `0,912`), diikuti RF (`3,22`), xRFM (`3,29`), dan Ridge (`3,29`).
-- Pada segmen ekstrem `≥100 µg/m³` (`n=6`), **keempat model mengalahkan persistence** (`11,70` MAE): xRFM `8,98`, RF `10,50`, Ridge `11,51`, XGBoost `11,65`.
+- Penambahan fitur konteks `e4` (target encoding kota + 7 fitur kalender `t+1`, total **35 fitur**) menurunkan MAE tipis tapi konsisten di keempat model dibanding `e3`: XGBoost `3,24 → 3,21` (`-0,9%`), RF `3,26 → 3,24` (`-0,6%`), Ridge `3,32 → 3,29` (`-0,9%`), xRFM `3,35 → 3,31` (`-1,2%`).
+- Margin atas persistence melebar menjadi **`-21,8%` sampai `-24,1%` MAE** (e3: `-20,8%` sampai `-23,4%`), dengan R² XGBoost menembus **0,912**.
+- **XGBoost** tetap unggul di seluruh metrik keseluruhan (`MAE 3,21` · `RMSE 4,93` · `R² 0,912`), diikuti ketat RF (`3,24`), Ridge (`3,29`), dan xRFM (`3,31`).
+- Pada segmen ekstrem `≥100 µg/m³` (`n=6`), **keempat model mengalahkan persistence** (`11,70` MAE), dengan **xRFM** paling tahan (`9,87` MAE · `13,19` RMSE) diikuti Random Forest (`10,22` MAE · `12,23` RMSE).
 - **Temuan utama e4:** `city_target_enc` memberi kontribusi kecil tapi positif di keempat model, sedangkan seluruh fitur kalender mendekati nol — musiman sudah terserap oleh lag/rolling `e2`–`e3`.
 
 ---
@@ -117,8 +112,6 @@ FEATURES = [
 
 ## 3. Perbandingan Model (RQ1)
 
-> Catatan: figure `eval_*.png` dan `comparison_mae.png` di repo masih dari run sebelumnya; angka tabel di bawah berasal dari output run terbaru.
-
 ![Perbandingan MAE antar model](figures/comparison_mae.png)
 
 **XGBoost**
@@ -133,25 +126,15 @@ FEATURES = [
 **xRFM**
 ![Evaluasi xRFM](figures/eval_xrfm.png)
 
-### Ensemble (OOF)
-
-| Model | MAE | RMSE | R² |
-|---|---:|---:|---:|
-| Ensemble Avg | **3,19** | **4,90** | **0,914** |
-| Ensemble Blend | 3,20 | 4,91 | 0,913 |
-| Ensemble Stack | 3,20 | 4,92 | 0,913 |
-
 Temuan spesifik pada `e4`:
-- Pada validation, MAE `<100` (`n=4.241`) `3,20–3,28` vs persistence `4,22`; MAE `≥100` (`n=6`) `8,98–11,65` vs persistence `11,70`.
-- Detail per bucket dan per kota mengikuti output notebook; figure `eval_*.png` di repo belum diperbarui.
+- Keempat model **mengalahkan persistence di seluruh 6 bucket** — `<10` (`n=1.378`: `1,55–1,70` vs `1,87`), `10–20` (`n=1.494`: `2,35–2,45` vs `3,20`), `20–30` (`n=566`: `4,28–4,55` vs `5,49`), `30–50` (`n=506`: `5,99–6,42` vs `8,26`), `50–100` (`n=297`: `7,69–8,54` vs `10,95`), hingga `≥100` (`n=6`: `9,87–11,51` vs `11,70`).
+- Error per kota tetap timpang >8×: tertinggi `Yogyakarta 9,05–9,55`, `Jakarta 7,87–8,48`, `Serang 6,56–6,80`, `Bandung 5,91–6,10`; terendah di Indonesia timur (`Ambon 0,93–1,06`, `Sorong 1,07–1,13`, `Jayapura 1,07–1,12`, `Ternate 1,12–1,32`, `Kupang 1,18–1,31`).
 
 ---
 
 ## 4. Kontribusi Fitur e4 (RQ2)
 
 Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
-
-> Catatan: nilai tabel dan figure importance di bawah berasal dari run sebelumnya; belum dihitung ulang pada run terbaru.
 
 | Fitur | XGBoost | Random Forest | xRFM | Ridge |
 |---|---:|---:|---:|---:|
@@ -197,7 +180,7 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 ![Importance xRFM](figures/importance_xrfm.png)
 
 - **Sinyal hourly malam tetap pembeda terbesar**: `pm2_5_h23` #1 di keempat model (`4,01` XGB · `1,55` RF · `6,58` xRFM · `7,98` Ridge), diikuti `pm2_5_mean` (XGB `2,92`, RF `1,35`) dan `pm2_5_night_mean` (Ridge `4,44`).
-- **`city_target_enc` — fitur baru e4 — konsisten positif di keempat model** (`0,22` xRFM · `0,15` XGB · `0,11` RF · `0,06` Ridge). Kontribusinya memang kecil dibanding sinyal malam, sejalan dengan penurunan MAE e4 yang tipis dibanding e3: encoding kota menambahkan level rata-rata per kota yang sebelumnya hanya lewat `latitude`/`longitude`.
+- **`city_target_enc` — fitur baru e4 — konsisten positif di keempat model** (`0,22` xRFM · `0,15` XGB · `0,11` RF · `0,06` Ridge). Kontribusinya memang kecil dibanding sinyal malam, sejalan dengan penurunan MAE e4 yang tipis (`-0,6%` sampai `-1,2%` vs e3): encoding kota menambahkan level rata-rata per kota yang sebelumnya hanya lewat `latitude`/`longitude`.
 - **Seluruh 7 fitur kalender (`cal_*`) mendekati nol (`|ΔMAE| ≤ 0,01`)** di semua model. Musiman/hari sudah terserap oleh lag `1–14` hari, rolling `3/7/14`, dan sinyal malam dari `e2`–`e3`, sehingga kalender `t+1` tidak menambah informasi baru pada val ini.
 - `pm2_5_diff1`, `pm2_5_diff7`, `dust_mean`, `uv_index_mean` tetap mendekati nol seperti pada `e3`.
 
@@ -207,21 +190,28 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 
 | Segmen | XGBoost | Random Forest | Ridge | xRFM | Persistence |
 |---|---:|---:|---:|---:|---:|
-| MAE `<100` (`n=4.241`) | **3,20** | 3,21 | 3,28 | 3,28 | 4,22 |
-| RMSE `<100` (`n=4.241`) | **4,92** | 4,98 | 5,02 | 4,99 | 6,57 |
-| MAE `≥100` (`n=6`) | 11,65 | 10,50 | 11,51 | **8,98** | 11,70 |
-| RMSE `≥100` (`n=6`) | 13,08 | 12,75 | 13,07 | **10,66** | 14,86 |
+| MAE `<100` (`n=4.241`) | **3,20** | 3,23 | 3,28 | 3,30 | 4,22 |
+| RMSE `<100` (`n=4.241`) | **4,92** | 5,01 | 5,02 | 5,02 | 6,57 |
+| MAE `≥100` (`n=6`) | 11,31 | 10,22 | 11,51 | **9,87** | 11,70 |
+| RMSE `≥100` (`n=6`) | 12,66 | **12,23** | 13,07 | 13,19 | 14,86 |
 
 ---
 
-## 6. Uji OOD Karhutla
+## 6. Kesimpulan e4
 
-Blok OOD: target `2026-06-15`–`2026-11-15`, `4.774` baris, 31 kota; tidak dipakai saat training/tuning dan memuat lonjakan karhutla (max `1.228 µg/m³`).
+1. Penambahan fitur konteks `e4` (target encoding kota + kalender `t+1`, total `35` fitur) menurunkan MAE tipis tapi konsisten dari `3,24–3,35` (`e3`) menjadi **`3,21–3,31`** (margin **`-21,8%` sampai `-24,1%`** atas persistence; R² XGBoost `0,912`).
+2. **`city_target_enc` adalah satu-satunya tambahan e4 yang bekerja** (positif di keempat model), sedangkan **fitur kalender `t+1` tidak berkontribusi** — sinyal musiman sudah tertangkap lag/rolling; karenanya gains e4 memang kecil.
+3. **XGBoost** tetap model terbaik (`MAE 3,21` · `RMSE 4,93` · `R² 0,912`), sedangkan **xRFM** tetap paling tangguh pada segmen ekstrem `≥100 µg/m³` (`MAE 9,87`), dengan **Random Forest** RMSE ekstrem terbaik (`12,23`).
+4. Seluruh artefak terlatih tersimpan di `experiments/experiment4/model/` (`best_xgb_model_e4.pkl`, `best_ridge_model_e4.pkl`, `best_xrfm_model_e4.pkl`, dan `best_rf_model_e4.pkl` ~335 MB yang sudah masuk `.gitignore`), figure di `experiments/experiment4/figures/`.
+
+---
+
+## 7. OOD Karhutla (test)
 
 | Model | MAE OOD |
 |---|---:|
 | Persistence | 9,49 |
-| **Ridge** | **9,26** |
+| Ridge | **9,26** |
 | XGBoost | 12,13 |
 | Random Forest | 12,18 |
 | xRFM | 14,62 |
@@ -229,16 +219,5 @@ Blok OOD: target `2026-06-15`–`2026-11-15`, `4.774` baris, 31 kota; tidak dipa
 | Ensemble Blend | 10,88 |
 | Ensemble Stack | 10,76 |
 
-- **Ridge satu-satunya yang mengalahkan persistence** (`9,26` vs `9,49`, `-2,4%`). Model nonlinear jatuh: XGBoost `12,13`, RF `12,18`, xRFM `14,62`.
-- **Ensemble tidak memperbaiki drift**: Avg `11,70`, Blend `10,88`, Stack `10,76`; semuanya di atas persistence dan Ridge.
-- Distribusi target OOD sangat skewed (mean `40,56`, p95 `100,54`, max `1.228,37`). MAE ~9–10 setara ~23% mean, tetapi skill terhadap persistence hanya `2,4%`. Diskusi lengkap ada di `experiments/perbandingan.md` bagian 7.
-
----
-
-## 7. Kesimpulan e4
-
-1. Penambahan fitur konteks `e4` (target encoding kota + kalender `t+1`, total `35` fitur) menghasilkan MAE model tunggal **`3,21–3,29`** dan ensemble Avg **`3,19`** (margin **`-22,2%` sampai `-24,1%`** atas persistence; ensemble `-24,6%`).
-2. **`city_target_enc` adalah satu-satunya tambahan e4 yang bekerja** (positif di keempat model), sedangkan **fitur kalender `t+1` tidak berkontribusi** — sinyal musiman sudah tertangkap lag/rolling; karenanya gains e4 memang kecil.
-3. **Ensemble Avg** terbaik keseluruhan (`MAE 3,19` · `RMSE 4,90` · `R² 0,914`); di antara model tunggal, **XGBoost** unggul (`3,21` · `4,94` · `0,912`). xRFM paling tangguh di segmen ekstrem (`8,98`), dengan RF RMSE ekstrem terbaik (`12,75`).
-4. Seluruh artefak terlatih tersimpan di `experiments/experiment4/model/` (`best_xgb_model_e4.pkl`, `best_ridge_model_e4.pkl`, `best_xrfm_model_e4.pkl`, `ensemble_e4.pkl`, dan `best_rf_model_e4.pkl` ~335 MB yang sudah masuk `.gitignore`), figure di `experiments/experiment4/figures/`.
-5. Pada OOD karhutla, **Ridge** (`9,26`) satu-satunya yang mengalahkan persistence (`9,49`), tetapi skill-nya hanya `2,4%`; model nonlinear `12,13–14,62` dan ensemble `10,76–11,70`. Untuk early warning, MAE keseluruhan belum cukup — perlu MAE segmen `≥100`, RMSE, dan skill score.
+- **Ridge satu-satunya yang mengalahkan persistence** (`9,26` vs `9,49`, `-2,4%`); model nonlinear jatuh (`12,13–14,62`).
+- **Ensemble tidak memperbaiki drift**: semua varian di atas persistence dan Ridge (`10,76–11,70`).
