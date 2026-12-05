@@ -8,15 +8,18 @@ Notebook: `experiments/experiment1/experiment1.ipynb` · Evaluasi: `val` (`4.247
 
 | Model | MAE | RMSE | R² | n |
 |---|---:|---:|---:|---:|
-| XGBoost | **3,82** | **5,94** | **0,873** | 4.247 |
-| Random Forest | **3,82** | **5,94** | **0,873** | 4.247 |
-| xRFM | 3,92 | 6,09 | 0,867 | 4.247 |
+| Ensemble Avg | **3,79** | **5,83** | **0,878** | 4.247 |
+| Ensemble Blend | 3,80 | 5,84 | 0,877 | 4.247 |
+| Random Forest | 3,81 | 5,90 | 0,875 | 4.247 |
+| XGBoost | 3,82 | 5,94 | 0,873 | 4.247 |
+| xRFM | 3,92 | 6,10 | 0,866 | 4.247 |
 | Ridge | 4,03 | 6,08 | 0,867 | 4.247 |
+| Ensemble Stack | 4,07 | 6,29 | 0,858 | 4.247 |
 | Persistence | 4,23 | 6,58 | 0,844 | 4.247 |
 
-- Keempat model pada fitur dasar `e1` berhasil mengalahkan persistence baseline (`-4,5%` hingga `-9,7%` MAE).
+- Keempat model pada fitur dasar `e1` berhasil mengalahkan persistence baseline (`-4,7%` hingga `-9,9%` MAE); ensemble Avg `-10,4%`.
 - Model berbasis pohon (*tree-based ensembles* seperti XGBoost dan Random Forest) unggul secara signifikan dibandingkan model linier (Ridge) dan kernel non-linier (xRFM) pada set fitur dasar tanpa *lag*.
-- Meskipun tanpa fitur *lag* (hanya mengandalkan fitur meteorologi dan polutan pada hari $t$ ditambah koordinat geografis), XGBoost dan Random Forest mampu mencetak MAE `3,82` dan $R^2$ `0,873`.
+- Meskipun tanpa fitur *lag* (hanya mengandalkan fitur meteorologi dan polutan pada hari $t$ ditambah koordinat geografis), Random Forest mampu mencetak MAE `3,81` ($R^2$ `0,875`), XGBoost `3,82` ($R^2$ `0,873`), dan ensemble Avg `3,79` ($R^2$ `0,878`).
 
 ---
 
@@ -107,6 +110,6 @@ Evaluasi performa pada kondisi polusi ekstrem ($\ge 100\ \mu\text{g/m}^3$) di ta
 
 ## 6. Kesimpulan e1
 
-1. Eksperimen 1 membuktikan bahwa model berbasis *ensemble* pohon (XGBoost & Random Forest) dengan 11 fitur dasar `e1` mampu memberikan performa awal yang sangat baik (MAE `3,82`, $R^2$ `0,873`), mengungguli persistence baseline (`4,23`).
+1. Eksperimen 1 membuktikan bahwa model berbasis *ensemble* pohon (XGBoost & Random Forest) dengan 11 fitur dasar `e1` mampu memberikan performa awal yang sangat baik (MAE `3,81–3,82`, $R^2$ `0,873–0,875`; ensemble Avg `3,79`, $R^2$ `0,878`), mengungguli persistence baseline (`4,23`).
 2. Fitur dasar tanpa *lag* sudah cukup kuat untuk menangkap tren umum, namun memerlukan ekspansi fitur historis (*lag* dan *rolling statistics*) pada eksperimen selanjutnya (`e2` dan `e3`) untuk meningkatkan ketahanan terhadap lonjakan polusi ekstrem.
 3. Artefak model tersimpan di direktori `experiments/experiment1/models/`.

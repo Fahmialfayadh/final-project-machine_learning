@@ -203,3 +203,21 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 2. **`city_target_enc` adalah satu-satunya tambahan e4 yang bekerja** (positif di keempat model), sedangkan **fitur kalender `t+1` tidak berkontribusi** — sinyal musiman sudah tertangkap lag/rolling; karenanya gains e4 memang kecil.
 3. **XGBoost** tetap model terbaik (`MAE 3,21` · `RMSE 4,93` · `R² 0,912`), sedangkan **xRFM** tetap paling tangguh pada segmen ekstrem `≥100 µg/m³` (`MAE 9,87`), dengan **Random Forest** RMSE ekstrem terbaik (`12,23`).
 4. Seluruh artefak terlatih tersimpan di `experiments/experiment4/model/` (`best_xgb_model_e4.pkl`, `best_ridge_model_e4.pkl`, `best_xrfm_model_e4.pkl`, dan `best_rf_model_e4.pkl` ~335 MB yang sudah masuk `.gitignore`), figure di `experiments/experiment4/figures/`.
+
+---
+
+## 7. OOD Karhutla (test)
+
+| model | e2 | e3 | e4 |
+|---|---:|---:|---:|
+| persistence | 9,49 | 9,49 | 9,49 |
+| ridge | 9,17 | 9,24 | 9,26 |
+| rf | 12,93 | 12,22 | 12,18 |
+| xgb | 12,75 | 12,13 | 12,13 |
+| xrfm | 14,80 | 14,19 | 14,62 |
+| ens avg | 11,67 | 11,61 | 11,70 |
+| ens blend | 10,71 | 10,75 | 10,88 |
+| ens stack | 9,92 | 10,63 | 10,76 |
+
+- **Ridge satu-satunya yang mengalahkan persistence** (`9,26` vs `9,49`, `-2,4%`); model nonlinear jatuh (`12,13–14,62`).
+- **Ensemble tidak memperbaiki drift**: semua varian di atas persistence dan Ridge (`10,76–11,70`).

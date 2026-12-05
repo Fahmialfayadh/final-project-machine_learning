@@ -2,6 +2,8 @@
 
 Notebook: `experiments/experiment3/experiment3.ipynb` · Evaluasi: `val` (`4.247` city-days)
 
+> Catatan backend: notebook memakai `script/model_utils.py`. Jika cuML + GPU tersedia, Random Forest otomatis memakai `cuml.ensemble.RandomForestRegressor`; tanpa GPU otomatis fallback ke scikit-learn. Angka pada ringkasan ini berasal dari run terbaru; backend tidak tercatat pada ringkasan yang diberikan. Tabel segmen dan importance masih berasal dari run sebelumnya.
+
 ---
 
 ## 1. Ringkasan Hasil e3
