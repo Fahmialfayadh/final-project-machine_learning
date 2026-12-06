@@ -120,7 +120,7 @@ Periode test didefinisikan per kota:
 | Simple average | 3,20 | 3,31 |
 | Persistence | 4,23 | 4,23 |
 
-Pada val, `last` lebih buruk `0,07–0,14` MAE dari `abs`. Selisih ini konsisten dengan trade-off representasi: level absolut masih mudah diprediksi saat distribusi belum bergeser.
+Pada val, `last` lebih buruk `0,05–0,14` MAE dari `abs`. Selisih ini konsisten dengan trade-off representasi: level absolut masih mudah diprediksi saat distribusi belum bergeser.
 
 ### 3.2 Test OOD
 
@@ -219,7 +219,7 @@ Catatan: kolom `abs` di laporan ini adalah re-fit e4 di dalam pipeline e5, denga
 
 ## 4. Batasan
 
-1. **Val lebih buruk.** `last` menambah `0,07–0,14` MAE pada val. Representasi ini bukan peningkatan universal; nilainya muncul saat terjadi level shift.
+1. **Val lebih buruk.** `last` menambah `0,05–0,14` MAE pada val. Representasi ini bukan peningkatan universal; nilainya muncul saat terjadi level shift.
 2. **Pemilihan arm bersifat post-hoc.** Keluarga anchor sudah ditetapkan sebelum evaluasi, tetapi `last` dipilih setelah hasil OOD diketahui. Justifikasi utamanya adalah mekanisme bias/extrapolasi, bukan angka test semata.
 3. **Satu blok OOD.** Test hanya mencakup satu musim karhutla. Generalisasi ke tahun lain belum diuji.
 4. **Magnitudo ekstrem belum terpecahkan.** Pada `≥100 µg/m³`, `last` setara persistence. Gain berasal dari mencegah error ekstrem, bukan dari memprediksi besaran ekstrem.

@@ -227,7 +227,7 @@ Semua sel dituning dengan Optuna (walk-forward CV pada train).
 | Status | Selesai; arm final `last` |
 | Alasan | Model absolut e1–e4 gagal saat level shift OOD karhutla: Random Forest dan XGBoost absolut tidak dapat memprediksi di atas target maksimum train (`278 µg/m³`), sementara target test mencapai `1.228 µg/m³`. e5 memprediksi perubahan `r(t+1) = y(t+1) - y(t)` dan merekonstruksi `ŷ(t+1) = y(t) + r̂(t+1)`, sehingga level dibawa oleh anchor dan model hanya mempelajari deviasi harian. |
 | Perlakuan | Hyperparameter e4 dibekukan tanpa tuning ulang; target distandarkan dengan mean/std train; fitur level PM2.5 dan co-pollutant diekspresikan relatif terhadap level lokal. |
-| Hasil singkat | OOD MAE `last` `8,49–8,58` vs persistence `9,49`; model absolut nonlinear `12,11–13,90`. |
+| Hasil singkat | OOD MAE `last` nonlinear `8,49–8,58`; Ridge `9,50`; persistence `9,49`; model absolut nonlinear `12,11–13,90`. |
 | Dokumentasi | `experiments/experiment5/laporan.md` |
 
 ### 5.3 Ensemble
