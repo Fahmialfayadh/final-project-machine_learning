@@ -39,7 +39,7 @@ Prediksi rata-rata PM2.5 harian per kota untuk hari berikutnya (t+1) di 31 kota 
 | Data | 48.515 city-days · 31 kota · Agu 2022 – Nov 2026 |
 | Sumber | Kaggle *Indonesia Air Quality — Hourly PM2.5* (Open-Meteo/CAMS) |
 | Model | Ridge, Random Forest, XGBoost, xRFM (tuning Optuna) + ensemble |
-| Eksperimen | 16 konfigurasi (4 model × e1–e4) + Simple Avg, Blending, Stacking |
+| Eksperimen | 16 konfigurasi (4 model × e1–e4) + ensemble; e5: local-level anchor (arm `last`, 4 model + avg) |
 | Baseline | Persistence: `ŷ(t+1) = pm2_5(t)` → Val 2026: MAE 6,80 · RMSE 20,9 · R² 0,86 |
 | Split | Kronologis: Train (2022–2025) → Val (2026) → API Test (rolling 1-day-ahead) |
 | Metrik | MAE, RMSE, R² |
@@ -217,6 +217,18 @@ Semua sel dituning dengan Optuna (walk-forward CV pada train).
 | **e2** (+ Lag) | e1 + lag `pm2_5_mean` (1, 2, 3, 7, 14 hari) | Optuna | Optuna | Optuna | Optuna |
 | **e3** (+ Temp) | e2 + rolling mean/std (3, 7, 14 hari) + hourly malam (21–23) | Optuna | Optuna | Optuna | Optuna |
 | **e4** (+ Ctx) | e3 + city encoding + calendar features (t+1) | Optuna | Optuna | Optuna | Optuna |
+
+#### 5.2.1 Eksperimen 5 — Local-level anchor
+
+| Item | Keterangan |
+|---|---|
+| Tanggal perubahan | 6 Desember 2026 |
+| Waktu penambahan | 6 Desember 2026, 13:46–14:07 WIB (run penuh) |
+| Status | Selesai; arm final `last` |
+| Alasan | Model absolut e1–e4 gagal saat level shift OOD karhutla: Random Forest dan XGBoost absolut tidak dapat memprediksi di atas target maksimum train (`278 µg/m³`), sementara target test mencapai `1.228 µg/m³`. e5 memprediksi perubahan `r(t+1) = y(t+1) - y(t)` dan merekonstruksi `ŷ(t+1) = y(t) + r̂(t+1)`, sehingga level dibawa oleh anchor dan model hanya mempelajari deviasi harian. |
+| Perlakuan | Hyperparameter e4 dibekukan tanpa tuning ulang; target distandarkan dengan mean/std train; fitur level PM2.5 dan co-pollutant diekspresikan relatif terhadap level lokal. |
+| Hasil singkat | OOD MAE `last` `8,49–8,58` vs persistence `9,49`; model absolut nonlinear `12,11–13,90`. |
+| Dokumentasi | `experiments/experiment5/laporan.md` |
 
 ### 5.3 Ensemble
 
