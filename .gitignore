@@ -227,6 +227,7 @@ docs/
 
 notes/
 
+AGENTS.md
 # Large model binary (>100 MB GitHub limit)
 experiments/experiment1/model/best_rf_model_e1.pkl
 experiments/experiment2/model/best_rf_model_e2.pkl
