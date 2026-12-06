@@ -233,3 +233,11 @@ experiments/experiment1/model/best_rf_model_e1.pkl
 experiments/experiment2/model/best_rf_model_e2.pkl
 experiments/experiment3/model/best_rf_model_e3.pkl
 experiments/experiment4/model/best_rf_model_e4.pkl
+
+# e5 model binaries (local artifacts; ~1.4 GB total)
+experiments/experiment5/model/*.pkl
+# e5 prediction dump (35 MB; regenerate with the notebook)
+experiments/experiment5/metrics/e5_predictions.csv
+
+# local scratch helpers (AGENTS.md)
+scripts/tmp/
