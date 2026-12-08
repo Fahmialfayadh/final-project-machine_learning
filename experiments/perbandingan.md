@@ -1,8 +1,12 @@
-# Perbandingan Lintas Eksperimen — e1–e4
+# Perbandingan Lintas Eksperimen — e1–e5
 
 Ringkasan angka **validation 2026** (`n=4.247` city-days) dan **OOD karhutla**
 (`n=4.774` city-days) untuk membandingkan model dan tahap fitur. Detail per
 eksperimen ada di `experiment<k>/laporan.md`.
+
+e5 bukan tahap fitur berikutnya, melainkan eksperimen representasi: targetnya
+perubahan `y(t+1) - y(t)`, bukan level absolut. Angka val e5 karena itu tidak
+sepenuhnya *apples-to-apples* dengan e1–e4 dan dibahas terpisah di bagian 8.
 
 ---
 
@@ -14,12 +18,17 @@ eksperimen ada di `experiment<k>/laporan.md`.
 | e2 | 18 (+lag) | Random Forest | 3,78 | Avg | **3,75** | lengkap |
 | e3 | 27 (+temp) | XGBoost | 3,25 | Avg | **3,21** | ringkasan baru |
 | e4 | 35 (+ctx) | XGBoost | 3,21 | Avg | **3,19** | lengkap |
+| e5 | 34 (anchored) | XGBoost | 3,29 | Avg | 3,31 | representasi residual |
+
+Baris e5 memakai target dan fitur yang berbeda; angka val-nya tidak
+apples-to-apples dengan e1–e4.
 
 Bacaan cepat:
 
 - Lompatan terbesar terjadi di **e2 → e3** (fitur rolling + hourly malam): MAE terbaik `3,78 → 3,25`.
 - **e3 → e4** hanya perbaikan tipis (target encoding + kalender): `3,25 → 3,21`.
 - **Ensemble Avg** konsisten terbaik di e1–e4.
+- **e5 bukan lanjutan fitur.** Val sedikit lebih buruk (`3,29–3,38` vs `abs` `3,20–3,31`), tetapi OOD turun ke `8,49` vs persistence `9,49`.
 
 ---
 
@@ -89,19 +98,23 @@ Baseline persistence: MAE `4,23` · RMSE `6,58` · R² `0,844`.
 Blok **OOD**: target `2026-06-15`–`2026-11-15`, tidak dipakai saat training/tuning,
 memuat lonjakan karhutla (max `1.228 µg/m³`). Angka di bawah adalah **MAE**.
 
-| Model | e1 | e2 | e3 | e4 |
-|---|---:|---:|---:|---:|
-| Persistence | 9,49 | 9,49 | 9,49 | 9,49 |
-| **Ridge** | 9,30 | **9,17** | **9,24** | **9,26** |
-| Random Forest | 13,42 | 12,93 | 12,22 | 12,18 |
-| XGBoost | 13,10 | 12,75 | 12,13 | 12,13 |
-| xRFM | 15,33 | 14,80 | 14,19 | 14,62 |
-| Ensemble Avg | 12,14 | 11,67 | 11,61 | 11,70 |
-| Ensemble Blend | 11,91 | 10,71 | 10,75 | 10,88 |
-| Ensemble Stack | 11,16 | 9,92 | 10,63 | 10,76 |
+| Model | e1 | e2 | e3 | e4 | e5 `last` |
+|---|---:|---:|---:|---:|---:|
+| Persistence | 9,49 | 9,49 | 9,49 | 9,49 | 9,49 |
+| **Ridge** | 9,30 | **9,17** | **9,24** | **9,26** | 9,50 |
+| Random Forest | 13,42 | 12,93 | 12,22 | 12,18 | **8,57** |
+| XGBoost | 13,10 | 12,75 | 12,13 | 12,13 | **8,51** |
+| xRFM | 15,33 | 14,80 | 14,19 | 14,62 | **8,58** |
+| Ensemble Avg | 12,14 | 11,67 | 11,61 | 11,70 | **8,49** |
+| Ensemble Blend | 11,91 | 10,71 | 10,75 | 10,88 | — |
+| Ensemble Stack | 11,16 | 9,92 | 10,63 | 10,76 | — |
+
+e5 hanya memakai simple average; blend dan stack tidak dihitung.
 
 Temuan:
 
+- **e5 `last` mengalahkan persistence dan seluruh e1–e4 secara agregat.** Simple average `8,49`;
+  XGBoost `8,51`, RF `8,57`, xRFM `8,58`. Ridge `last` tetap `9,50`.
 - **Ridge mengalahkan persistence di e1–e4** (`9,30`/`9,17`/`9,24`/`9,26` vs `9,49`),
   margin hanya `2,0%–3,4%`.
 - Model nonlinear jatuh di OOD. XGBoost paling tahan
@@ -115,7 +128,9 @@ Temuan:
 - **e3 → e4 nyaris tidak berubah**: XGBoost `12,13` keduanya, RF `12,22 → 12,18`;
   fitur context e4 tidak membantu kondisi OOD.
 
-Sumber: `experiments/OOD/ood_benchmark.ipynb`. e1–e4 sudah lengkap (model + ensemble).
+Sumber: `experiments/OOD/ood_benchmark.ipynb`; detail e5 di
+`experiments/experiment5/laporan.md`. e1–e5 sudah lengkap (model + ensemble;
+e5 hanya simple average).
 
 ### Apakah MAE ~10 dapat diterima?
 
@@ -138,14 +153,60 @@ Distribusi target OOD: mean `40,56`, median `22,36`, p95 `100,54`, max `1.228,37
   nonlinear di run OOD sebelumnya `60–75`, menunjukkan ekstrapolasi ekstrem
   masih buruk.
 
-Kesimpulan: MAE ~10 **bisa diterima sebagai error harian kasar**, tetapi
-**belum cukup untuk klaim skill prediksi karhutla**. Untuk early warning,
-laporkan juga MAE segmen `≥100`, RMSE, bias, dan skill score
+e5 `last` menurunkan MAE agregat ke `8,49` (skill `10,5%` vs persistence),
+tetapi segmen `≥100` tetap setara persistence (`66,19`). Peningkatan agregat
+berasal dari mencegah error ekstrem, bukan dari prediksi magnitudo ekstrem.
+
+Kesimpulan: MAE ~10 pada e1–e4 **bisa diterima sebagai error harian kasar**,
+tetapi **belum cukup untuk klaim skill prediksi karhutla**. Dengan e5, skill
+agregat naik ke `10,5%`, tetapi keterbatasan segmen ekstrem tetap. Untuk early
+warning, laporkan juga MAE segmen `≥100`, RMSE, bias, dan skill score
 `1 - MAE_model / MAE_persistence`.
 
 ---
 
-## 8. Catatan
+## 8. e5 — Local-level anchor
+
+e5 mengganti target dari level absolut menjadi perubahan:
+
+$$
+r(t+1) = y(t+1) - y(t), \qquad \hat{y}(t+1) = y(t) + \hat{r}(t+1)
+$$
+
+Fitur level PM2.5 dan co-pollutant diekspresikan relatif terhadap level lokal;
+`city_target_enc` diganti `city_scale`, yaitu rata-rata `|y(t+1) - y(t)|` per
+kota pada train. Hyperparameter e4 dibekukan; tidak ada tuning ulang.
+
+| Model | `abs` val | `last` val | `abs` OOD | `last` OOD |
+|---|---:|---:|---:|---:|
+| Ridge | 3,29 | 3,38 | 9,26 | 9,50 |
+| Random Forest | 3,22 | 3,36 | 12,13 | **8,57** |
+| XGBoost | 3,22 | 3,29 | 12,11 | **8,51** |
+| xRFM | 3,31 | 3,36 | 13,90 | **8,58** |
+| Simple average | 3,20 | 3,31 | 11,54 | **8,49** |
+| Persistence | 4,23 | 4,23 | 9,49 | 9,49 |
+
+- **Val:** `last` lebih buruk `0,05–0,14` MAE dari `abs`. Level absolut masih
+  mudah diprediksi saat distribusi belum bergeser.
+- **OOD:** `last` average `8,49`, lebih baik `1,00` (`-10,5%`) dari persistence
+  dan `0,77` dari e4 terbaik (Ridge `9,26`). XGBoost `8,51`, RF `8,57`,
+  xRFM `8,58`; Ridge `last` tidak membaik (`9,50`).
+- **Bootstrap:** `last` average − persistence `−1,00` [`−1,21`; `−0,79`];
+  `last` average − `abs` `−3,05` [`−4,92`; `−0,80`]. Ridge tidak signifikan.
+- **Mekanisme:** bias `abs` RF `+7,92` vs `last` `+1,26`; slope `1,89` vs
+  `0,96`; prediksi RF di atas target maksimum train `0%` vs `1,1%`. Gain
+  berasal dari segmen ekstrem dan periode `established` (MAE `20,75 → 13,26`);
+  `transition` hampir tetap (`12,55 → 12,31`), dan segmen `≥100` setara
+  persistence (`66,19` vs `66,21`).
+- **Atribusi:** transformasi target adalah mekanisme utama. Arm `med14_tgt`
+  (target residual, fitur absolut) mencapai `9,94`/`9,87` (RF/XGB);
+  `med14_feat` (target absolut, fitur anchored) justru `15,70`/`15,07`.
+- Arm final yang dipertahankan adalah `last`. Detail:
+  `experiments/experiment5/laporan.md`.
+
+---
+
+## 9. Catatan
 
 - **Sumber angka**: e1 dari output notebook e1; e2 dari run cuML; e3 dari ringkasan run terbaru (backend tidak tercatat); e4 dari run cuML terbaru. Perbandingan antar eksperimen tidak sepenuhnya *apples-to-apples*.
 - **e1 dijalankan ulang** dengan definisi 11 fitur yang menyertakan `pm2_5_mean`; angka e1 di laporan ini berasal dari run tersebut.
@@ -153,4 +214,5 @@ laporkan juga MAE segmen `≥100`, RMSE, bias, dan skill score
 - **OOD**: e2 Random Forest di tabel OOD `12,93`, berbeda dari branch `e2-ood` (`12,49`) karena versi scikit-learn dan model RF yang tersimpan berbeda.
 - **e1** model dan ensemble sudah tersedia (`ensemble_e1.pkl`).
 - **e4** ensemble sudah tersedia (`ensemble_e4.pkl`); `best_rf_model_e4.pkl` ~335 MB tetap di-`.gitignore`.
+- **e5** memakai hyperparameter e4 yang dibekukan; sumber angka `experiments/experiment5/metrics/e5_metrics.csv`. Model `last_*.pkl` tidak di-commit (gitignored); OOD benchmark memuat kolom `e5 last` jika model tersedia.
 - Detail segmen `≥100 µg/m³`, permutation importance, dan parameter Optuna tetap ada di laporan masing-masing eksperimen.
