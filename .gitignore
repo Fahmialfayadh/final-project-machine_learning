@@ -228,6 +228,10 @@ docs/
 notes/
 
 AGENTS.md
+
+# local-only report draft (not requested for this branch)
+LAPORAN_AKHIR.md
+
 # Large model binary (>100 MB GitHub limit)
 experiments/experiment1/model/best_rf_model_e1.pkl
 experiments/experiment2/model/best_rf_model_e2.pkl
@@ -241,3 +245,16 @@ experiments/experiment5/metrics/e5_predictions.csv
 
 # local scratch helpers (AGENTS.md)
 scripts/tmp/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.bak
+*.orig
+*.tmp
+
+# superseded draft chart; final version is extrapolation_train_max.png
+experiments/progress_figures/data_split_train_ood_range.png
+experiments/progress_figures/data_split_train_ood_range.csv

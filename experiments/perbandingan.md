@@ -6,7 +6,9 @@ eksperimen ada di `experiment<k>/laporan.md`.
 
 e5 bukan tahap fitur berikutnya, melainkan eksperimen representasi: targetnya
 perubahan `y(t+1) - y(t)`, bukan level absolut. Angka val e5 karena itu tidak
-sepenuhnya *apples-to-apples* dengan e1–e4 dan dibahas terpisah di bagian 8.
+sepenuhnya *apples-to-apples* dengan e1–e4. Kolom `e5 last*` tetap
+disandingkan di tabel 2–7; tanda bintang menandai target yang berbeda.
+Pembahasan mekanisme ada di bagian 8.
 
 ---
 
@@ -21,46 +23,49 @@ sepenuhnya *apples-to-apples* dengan e1–e4 dan dibahas terpisah di bagian 8.
 | e5 | 34 (anchored) | XGBoost | 3,29 | Avg | 3,31 | representasi residual |
 
 Baris e5 memakai target dan fitur yang berbeda; angka val-nya tidak
-apples-to-apples dengan e1–e4.
+apples-to-apples dengan e1–e4. Keunggulan e5 baru terlihat di OOD (§7).
 
 Bacaan cepat:
 
 - Lompatan terbesar terjadi di **e2 → e3** (fitur rolling + hourly malam): MAE terbaik `3,78 → 3,25`.
 - **e3 → e4** hanya perbaikan tipis (target encoding + kalender): `3,25 → 3,21`.
 - **Ensemble Avg** konsisten terbaik di e1–e4.
-- **e5 bukan lanjutan fitur.** Val sedikit lebih buruk (`3,29–3,38` vs `abs` `3,20–3,31`), tetapi OOD turun ke `8,49` vs persistence `9,49`.
+- **e5 bukan lanjutan fitur.** Val sedikit lebih buruk (`3,29–3,38` vs `abs` `3,20–3,31`), tetapi OOD turun ke `8,49` vs persistence `9,49`. e5 `last` mengisi kolom terakhir tabel 2–7.
 
 ---
 
 ## 2. MAE per Model
 
-| Model | e1 | e2 | e3 | e4 |
-|---|---:|---:|---:|---:|
-| Ridge | 4,02 | 3,85 | 3,32 | 3,29 |
-| Random Forest | **3,84** | **3,78** | 3,26 | 3,22 |
-| XGBoost | 3,86 | 3,79 | **3,25** | **3,21** |
-| xRFM | 3,92 | 3,82 | 3,29 | 3,29 |
-| Persistence | 4,23 | 4,23 | 4,23 | 4,23 |
+| Model | e1 | e2 | e3 | e4 | e5 last* |
+|---|---:|---:|---:|---:|---:|
+| Ridge | 4,02 | 3,85 | 3,32 | 3,29 | 3,38 |
+| Random Forest | **3,84** | **3,78** | 3,26 | 3,22 | 3,36 |
+| XGBoost | 3,86 | 3,79 | **3,25** | **3,21** | **3,29** |
+| xRFM | 3,92 | 3,82 | 3,29 | 3,29 | 3,36 |
+| Persistence | 4,23 | 4,23 | 4,23 | 4,23 | 4,23 |
 
 ## 3. RMSE per Model
 
-| Model | e1 | e2 | e3 | e4 |
-|---|---:|---:|---:|---:|
-| Ridge | 6,08 | 5,84 | 5,06 | 5,04 |
-| Random Forest | **5,97** | 5,85 | 5,07 | 5,00 |
-| XGBoost | 5,98 | 5,86 | 5,01 | **4,94** |
-| xRFM | 6,05 | 5,85 | **5,03** | 5,00 |
-| Persistence | 6,58 | 6,58 | 6,58 | 6,58 |
+| Model | e1 | e2 | e3 | e4 | e5 last* |
+|---|---:|---:|---:|---:|---:|
+| Ridge | 6,08 | 5,84 | 5,06 | 5,04 | 5,21 |
+| Random Forest | **5,97** | 5,85 | 5,07 | 5,00 | 5,25 |
+| XGBoost | 5,98 | 5,86 | 5,01 | **4,94** | **5,13** |
+| xRFM | 6,05 | 5,85 | **5,03** | 5,00 | 5,28 |
+| Persistence | 6,58 | 6,58 | 6,58 | 6,58 | 6,58 |
 
 ## 4. R² per Model
 
-| Model | e1 | e2 | e3 | e4 |
-|---|---:|---:|---:|---:|
-| Ridge | 0,867 | 0,877 | 0,908 | 0,909 |
-| Random Forest | **0,872** | 0,877 | 0,908 | 0,910 |
-| XGBoost | 0,871 | 0,876 | 0,910 | **0,912** |
-| xRFM | 0,868 | 0,877 | 0,909 | 0,910 |
-| Persistence | 0,844 | 0,844 | 0,844 | 0,844 |
+| Model | e1 | e2 | e3 | e4 | e5 last* |
+|---|---:|---:|---:|---:|---:|
+| Ridge | 0,867 | 0,877 | 0,908 | 0,909 | 0,902 |
+| Random Forest | **0,872** | 0,877 | 0,908 | 0,910 | 0,901 |
+| XGBoost | 0,871 | 0,876 | 0,910 | **0,912** | **0,906** |
+| xRFM | 0,868 | 0,877 | 0,909 | 0,910 | 0,900 |
+| Persistence | 0,844 | 0,844 | 0,844 | 0,844 | 0,844 |
+
+`*` `e5 last` = arm final target perubahan; angka val tidak sepenuhnya
+*apples-to-apples*. Keunggulan e5 di OOD (§7).
 
 ---
 
@@ -74,9 +79,11 @@ Format sel: **MAE / RMSE / R²**.
 | e2 | **3,75 / 5,76 / 0,881** | 3,76 / 5,77 / 0,880 | 3,79 / 5,83 / 0,878 |
 | e3 | **3,21 / 4,94 / 0,912** | 3,22 / 4,96 / 0,912 | 3,22 / 4,97 / 0,911 |
 | e4 | **3,19 / 4,90 / 0,914** | 3,20 / 4,91 / 0,913 | 3,20 / 4,92 / 0,913 |
+| e5 last* | 3,31 / 5,14 / 0,905 | — | — |
 
 - `Avg` = rata-rata empat model; `Blend` = bobot Optuna dari OOF walk-forward; `Stack` = Ridge meta-learner.
 - Di e1–e4, `Avg` mengungguli model tunggal terbaik (`-0,01`, `-0,03`, `-0,04`, `-0,02` MAE).
+- e5 hanya memakai `Avg`; `Blend`/`Stack` tidak dihitung.
 
 ---
 
@@ -90,6 +97,10 @@ Baseline persistence: MAE `4,23` · RMSE `6,58` · R² `0,844`.
 | e2 | Random Forest `3,78` | `-10,6%` | Avg `3,75` | `-11,3%` |
 | e3 | XGBoost `3,25` | `-23,2%` | Avg `3,21` | `-24,1%` |
 | e4 | XGBoost `3,21` | `-24,1%` | Avg `3,19` | `-24,6%` |
+| e5 last* | XGBoost `3,29` | `-22,3%` | Avg `3,31` | `-21,9%` |
+
+Margin val e5 lebih kecil dari e4; keunggulan e5 muncul saat level shift OOD
+(§7), bukan pada validation in-distribution.
 
 ---
 
@@ -110,6 +121,22 @@ memuat lonjakan karhutla (max `1.228 µg/m³`). Angka di bawah adalah **MAE**.
 | Ensemble Stack | 11,16 | 9,92 | 10,63 | 10,76 | — |
 
 e5 hanya memakai simple average; blend dan stack tidak dihitung.
+
+### 7.1 e5 vs e1–e4 — sisi langsung
+
+Diurutkan berdasarkan OOD MAE. Kolom val e5 memakai target perubahan, jadi
+bukan perbandingan mutlak; yang menunjukkan keunggulan adalah OOD.
+
+| Arm | Val MAE | OOD MAE | OOD skill vs persistence |
+|---|---:|---:|---:|
+| e5 `last` Avg | 3,31 | **8,49** | **+10,5%** |
+| e5 `last` XGBoost | 3,29 | **8,51** | **+10,3%** |
+| e5 `last` Random Forest | 3,36 | **8,57** | **+9,7%** |
+| e5 `last` xRFM | 3,36 | **8,58** | **+9,6%** |
+| e4 Ridge | 3,29 | 9,26 | +2,4% |
+| Persistence | 4,23 | 9,49 | 0,0% |
+| e5 `last` Ridge | 3,38 | 9,50 | -0,1% |
+| e4 XGBoost | 3,21 | 12,13 | -27,8% |
 
 Temuan:
 
@@ -214,5 +241,5 @@ kota pada train. Hyperparameter e4 dibekukan; tidak ada tuning ulang.
 - **OOD**: e2 Random Forest di tabel OOD `12,93`, berbeda dari branch `e2-ood` (`12,49`) karena versi scikit-learn dan model RF yang tersimpan berbeda.
 - **e1** model dan ensemble sudah tersedia (`ensemble_e1.pkl`).
 - **e4** ensemble sudah tersedia (`ensemble_e4.pkl`); `best_rf_model_e4.pkl` ~335 MB tetap di-`.gitignore`.
-- **e5** memakai hyperparameter e4 yang dibekukan; sumber angka `experiments/experiment5/metrics/e5_metrics.csv`. Model `last_*.pkl` tidak di-commit (gitignored); OOD benchmark memuat kolom `e5 last` jika model tersedia.
+- **e5** memakai hyperparameter e4 yang dibekukan; sumber angka `experiments/experiment5/metrics/e5_metrics.csv`. Kolom `e5 last*` di tabel 2–7 memakai target perubahan, jadi angka val bukan peringkat mutlak. Model `last_*.pkl` tidak di-commit (gitignored); OOD benchmark memuat kolom `e5 last` jika model tersedia.
 - Detail segmen `≥100 µg/m³`, permutation importance, dan parameter Optuna tetap ada di laporan masing-masing eksperimen.

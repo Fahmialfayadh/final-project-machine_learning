@@ -5,7 +5,7 @@ Evaluasi: `val` 4.247 city-days · `test` OOD 4.774 city-days
 
 ---
 
-## 1. Perubahan inti: target adalah perubahan, bukan level
+## 1. Perubahan utama: target adalah perubahan, bukan niali exact
 
 Eksperimen e1–e4 memprediksi level absolut PM2.5:
 
@@ -31,8 +31,8 @@ Contoh: jika `y(t) = 100` dan model memprediksi `r(t+1) = +5`, output adalah `10
 
 | Kelompok | e1–e4 (absolut) | e5 `last` |
 |---|---|---|
-| Level PM2.5 (13 fitur) | nilai mentah | `x - y(t)` |
-| Co-pollutant (6 fitur) | nilai mentah | `x - rolling median 14` per polutan |
+| Level PM2.5 (13 fitur) | `y(t)` | `x - y(t)` |
+| Co-pollutant (6 fitur) | `rolling median 14` | `x - rolling median 14` per polutan |
 | Invarian (5 fitur) | rolling std, diff1, diff7 | tetap |
 | Spasial & cuaca (3 fitur) | `uv_index_mean`, `latitude`, `longitude` | tetap |
 | Kalender (7 fitur) | tanggal target `t+1` | tetap |
