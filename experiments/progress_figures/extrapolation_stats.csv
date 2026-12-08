@@ -1,0 +1,7 @@
+metric,value
+train_max,278.1291666666667
+val_max,110.26666666666664
+ood_max,1228.3708333333334
+ood_rows,4774.0
+ood_rows_above_train_max,57.0
+ood_pct_above_train_max,1.193967322999581

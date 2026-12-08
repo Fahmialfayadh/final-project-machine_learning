@@ -41,7 +41,7 @@ Prediksi rata-rata PM2.5 harian per kota untuk hari berikutnya (t+1) di 31 kota 
 | Model | Ridge, Random Forest, XGBoost, xRFM (tuning Optuna) + ensemble |
 | Eksperimen | 16 konfigurasi (4 model × e1–e4) + ensemble; e5: local-level anchor (arm `last`, 4 model + avg) |
 | Baseline | Persistence: `ŷ(t+1) = pm2_5(t)` → Val 2026: MAE 6,80 · RMSE 20,9 · R² 0,86 |
-| Split | Kronologis: Train (2022–2025) → Val (2026) → API Test (rolling 1-day-ahead) |
+| Split | Train `2022-08-05`–`2025-12-31` → Validation `2026-01-15`–`2026-05-31` → OOD test `2026-06-15`–`2026-11-15` · gap 14 hari |
 | Metrik | MAE, RMSE, R² |
 | Anti-leakage | Fitur ≤ t · batas tanggal split sama untuk 31 kota · scaling di-fit hanya pada train |
 | Tantangan utama | Distribution drift 2026 (karhutla), skewness ekstrem, multikolinearitas PM10–PM2.5 |
@@ -130,16 +130,23 @@ N = 48.515 city-days
 | Hari di atas ambang WHO (15 µg/m³) | 44,3% |
 | Bentuk distribusi | Right-skewed |
 
-### 3.2 Distribusi Train vs Val
+### 3.2 Split Train, Validation, dan OOD Test
 
-| Split | Periode | Jumlah baris (city-days) |
-|---|---|---|
-| Train | 2022–2025 | 38.626 |
-| Val | 2026 (karhutla) | 9.889 |
-| **Total** | | **48.515** |
+Split ditetapkan pada `target_date` (`t+1`) dan memakai batas tanggal yang sama untuk 31 kota.
 
+| Split | Periode `target_date` | Jumlah baris (city-days) |
+|---|---|---:|
+| Train | `2022-08-05` – `2025-12-31` | 38.595 |
+| Gap | `2026-01-01` – `2026-01-14` | 434 |
+| Validation | `2026-01-15` – `2026-05-31` | 4.247 |
+| Gap | `2026-06-01` – `2026-06-14` | 434 |
+| OOD test | `2026-06-15` – `2026-11-15` | 4.774 |
+| **Total** | | **48.484** |
+
+- Total 48.484 adalah jumlah baris setelah target `t+1` dibentuk; dataset mentah berisi 48.515 baris.
+- Setelah warm-up fitur lag/rolling 14 hari, baris train yang dipakai model menjadi 38.161 (mulai `2022-08-19`).
 - Distribusi dibagi dalam 6 rentang PM2.5 (µg/m³): `<10`, `10–<20`, `20–<30`, `30–<50`, `50–<100`, `≥100`.
-- Rentang ≥ 100 µg/m³: 256 dari 428 city-days (59,8%) terjadi di Val 2026 akibat karhutla.
+- Rentang ≥ 100 µg/m³: 244 dari 428 city-days (57,0%) terjadi di OOD test akibat karhutla.
 
 ### 3.3 Rata-rata PM2.5 per Wilayah Pulau
 
@@ -192,7 +199,7 @@ N = 48.515 city-days
 |---|---|
 | Target & baseline | `y(c, t+1) = pm2_5_mean(t+1)` · Persistence: `ŷ(t+1) = pm2_5(t)` |
 | Optuna & ensemble | 16 konfigurasi (4 model × e1–e4) · Blending vs Stacking |
-| Chronological split | Train → Val 2026 → API Test · batas tanggal sama untuk 31 kota |
+| Chronological split | Train `2022-08-05`–`2025-12-31` → Validation `2026-01-15`–`2026-05-31` → OOD test `2026-06-15`–`2026-11-15` · gap 14 hari · batas tanggal sama untuk 31 kota |
 
 ---
 
@@ -295,7 +302,7 @@ $$
 **Fitur & split**
 - [ ] Bentuk target `y(c, t+1)`
 - [ ] Bangun fitur e1 → e4 (semua ≤ t; calendar memakai t+1)
-- [ ] Split kronologis: Train 2022–2025, Val 2026 (batas tanggal sama untuk 31 kota)
+- [ ] Split kronologis: Train `2022-08-05`–`2025-12-31`, Validation `2026-01-15`–`2026-05-31`, OOD test `2026-06-15`–`2026-11-15` (gap 14 hari; batas tanggal sama untuk 31 kota)
 - [ ] Fit scaling hanya pada train
 
 **Pemodelan**
