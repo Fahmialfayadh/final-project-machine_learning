@@ -12,9 +12,9 @@ dan ketahanan model terhadap distribution shift ekstrem.
 
 Proyek ini memprediksi target:
 
-$$
-y(c, t+1) = \text{pm2\_5\_mean}(c, t+1)
-$$
+```math
+y_{ct1} = \text{pm2\_5\_mean}_{ct1}
+```
 
 untuk kota `c` pada hari `t+1`, menggunakan informasi sampai hari `t`. Pendekatan
 yang dipakai adalah tabular classical ML tanpa deep learning: Ridge, Random Forest,
