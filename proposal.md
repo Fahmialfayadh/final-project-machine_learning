@@ -1,6 +1,8 @@
 # Prediksi PM2.5 Indonesia
 
-**Proposal Awal FP ML · Indonesia Air Quality · Hourly PM2.5**
+**Proposal Awal (§1–§9) & Extended Plan (§10) · Indonesia Air Quality · Hourly PM2.5**
+
+> **Status dokumen:** Bagian 1–9 mendokumentasikan proposal awal (`e1`–`e4`, dengan angka persistence awal `6,80` pada split full-2026 sebelum pemisahan `val`/`OOD test`), sedangkan Bagian 10 memuat rancangan eksperimen lanjutan (`e6`) pasca `e5`. Untuk hasil eksperimen final yang berlaku di repository, rujuk [README.md](README.md) dan [experiments/perbandingan.md](experiments/perbandingan.md).
 
 Prediksi rata-rata PM2.5 harian per kota untuk hari berikutnya (t+1) di 31 kota Indonesia, berbasis fitur historis ≤ t tanpa data leakage.
 
@@ -222,7 +224,7 @@ Semua sel dituning dengan Optuna (walk-forward CV pada train).
 | Tahap | Fitur input (≤ t) | Ridge | RF | XGB | xRFM |
 |---|---|:---:|:---:|:---:|:---:|
 | **e1** (Base) | 9 polutan/cuaca (incl. `pm2_5_max`, `uv_index`) + lat, lon | Optuna | Optuna | Optuna | Optuna |
-| **e2** (+ Lag) | e1 + lag `pm2_5_mean` (1, 2, 3, 7, 14 hari) | Optuna | Optuna | Optuna | Optuna |
+| **e2** (+ Lag) | e1 + lag `pm2_5_mean` (1, 2, 3, 7, 14 hari) *(saat implementasi ditambah `diff1`, `diff7` → 18 fitur)* | Optuna | Optuna | Optuna | Optuna |
 | **e3** (+ Temp) | e2 + rolling mean/std (3, 7, 14 hari) + hourly malam (21–23) | Optuna | Optuna | Optuna | Optuna |
 | **e4** (+ Ctx) | e3 + city encoding + calendar features (t+1) | Optuna | Optuna | Optuna | Optuna |
 
@@ -337,11 +339,11 @@ $$
 
 ## 10. Extended Plan (Di Luar Proposal Awal)
 
-Eksperimen `e5`–`e7` merupakan pengembangan lanjutan setelah evaluasi OOD karhutla pada `e1`–`e4`, sehingga berada di luar proposal awal (`e1`–`e4` + API test).
+Eksperimen `e5`–`e6` merupakan pengembangan lanjutan setelah evaluasi OOD karhutla pada `e1`–`e4`, sehingga berada di luar proposal awal (`e1`–`e4` + API test).
 
 ### 10.1 Alur Percabangan Eksperimen
 
-`e6` dan `e7` **sama-sama bercabang langsung dari baseline `e5 last`** (bukan berantai `e6 → e7`), agar efek *feature ablation* dan efek *log transform* terisolasi secara independen terhadap kontrol yang identik:
+`e6` bercabang langsung dari baseline `e5 last`:
 
 ```text
 e1 → e2 → e3 → e4 (absolut, 35 fitur)
@@ -349,15 +351,12 @@ e1 → e2 → e3 → e4 (absolut, 35 fitur)
                      ▼
               e5 last (selesai: target residual y(t+1) - y(t), 34 fitur anchored)
                      │
-         ┌───────────┴───────────┐
-         ▼                       ▼
-  e6: Studi Ablasi Fitur   e7: Transformasi Log (log1p)
-  (pruning & group test)   (log-ratio target & fitur)
+                     ▼
+               e6: Studi Ablasi Fitur
+               (pruning & group test)
 ```
 
-*(Catatan: penggabungan hasil terbaik `e6 + e7` hanya dipertimbangkan sebagai tahap opsional terpisah setelah kedua cabang dievaluasi secara independen.)*
-
-### 10.2 Protokol Bersama (`e6` dan `e7`)
+### 10.2 Protokol Bersama (`e6`)
 
 Agar perbandingan dengan `e5 last` bersifat *apples-to-apples*:
 
@@ -366,12 +365,12 @@ Agar perbandingan dengan `e5 last` bersifat *apples-to-apples*:
 | Base & split | Sama persis dengan `e5`: train `2022-08-05`–`2025-12-31` (`38.161` baris setelah warm-up), val `2026-01-15`–`2026-05-31` (`4.247`), OOD test `2026-06-15`–`2026-11-15` (`4.774`), gap 14 hari. |
 | Acuan pembanding | Persistence aktif: `val MAE = 4,23`, `OOD MAE = 9,49` (menggantikan angka proposal awal `6,80` full-2026). Kontrol `e5 last Simple Average`: `val MAE = 3,31`, `OOD MAE = 8,49` (`+10,5%` vs persistence). |
 | Model & ensemble | 4 base model (`Ridge`, `Random Forest`, `XGBoost`, `xRFM`) + `Simple Average` (dirata-ratakan pada ruang asli `µg/m³`). |
-| Hyperparameter | **Frozen `e4` Optuna winners** (sama dengan `e5`, tanpa tuning ulang) untuk mengisolasi efek fitur (`e6`) dan transformasi skala (`e7`). Re-tuning hanya dilakukan sebagai analisis sekunder terpisah jika diperlukan. |
+| Hyperparameter | **Frozen `e4` Optuna winners** (sama dengan `e5`, tanpa tuning ulang) untuk mengisolasi efek fitur. Re-tuning hanya dilakukan sebagai analisis sekunder terpisah jika diperlukan. |
 | Standardisasi target | Target tiap arm distandarkan dengan `μ` dan `σ` train (`z = (target - μ) / σ`) sebelum fit agar skala regularisasi Ridge/xRFM konsisten. |
 | Anti-leakage | Seluruh statistik (`μ`, `σ`, `city_scale*`, scaling, pemilihan subset fitur `e6`) hanya memakai data `train` (atau `train + val` untuk seleksi fitur `e6`); blok `test` OOD tidak pernah dipakai untuk seleksi fitur maupun fitting. |
 | Evaluasi wajib | Metrik `val` dan `test` OOD: `MAE`, `RMSE`, `R²`, `bias` (`y - ŷ`), `calibration slope`, `skill vs persistence`, segmen `<100` vs `≥100 µg/m³`, periode onset (`normal`, `transition`, `established`, `no_onset`), dan `clip_frac` / `max_pred`. |
-| Bootstrap CI (perbaikan) | Paired 14-day block bootstrap (`500` replikasi) terhadap `e5 last` dan `persistence`. Implementasi wajib melakukan resampling indeks blok *with replacement* (mempertahankan bobot blok yang terambil ganda), bukan masker `np.isin` seperti pada `e5`. |
-| Artefak | Masing-masing disimpan di `experiments/experiment6/` dan `experiments/experiment7/` (`experiment<k>.ipynb`, `metrics/`, `figures/`, `model/` [gitignored], `laporan.md`), lalu diringkas ke `experiments/perbandingan.md` dan `experiments/OOD/ood_benchmark.ipynb`. |
+| Bootstrap CI (perbaikan) | Paired 14-day block bootstrap (`500` replikasi) terhadap `e5 last` dan `persistence`. Resampling dilakukan pada indeks blok *with replacement* dengan bobot frekuensi blok (`np.bincount`), sehingga blok yang terambil ganda tetap dihitung berkali-kali (bukan masker `np.isin`). |
+| Artefak | Disimpan di `experiments/experiment6/` (`experiment6.ipynb`, `metrics/`, `figures/`, `model/` [gitignored], `laporan.md`), lalu diringkas ke `experiments/perbandingan.md` dan `experiments/OOD/ood_benchmark.ipynb`. |
 
 ---
 
@@ -430,117 +429,14 @@ Permutation importance pada `e5 last` Simple Average (`experiments/progress_figu
 
 ---
 
-### 10.4 Experiment 7 — Transformasi Log (`e5 → e7`)
-
-#### Latar belakang, landasan literatur & temuan audit diagnostik
-
-Target `e5` (`r(t+1) = y(t+1) - y(t)`) bersifat bertanda `+/-` sehingga `log1p(r)` tidak terdefinisi untuk nilai negatif. Secara fisik maupun statistik, dinamika harian PM2.5 bersifat **multiplikatif/heteroskedastik**: konsentrasi polutan udara secara alami mengikuti distribusi lognormal akibat proses pengenceran atmosfer beruntun (Ott, 1990), dan dalam literatur forecasting transformasi log meningkatkan presisi skala asli apabila benar-benar menstabilkan varians (Lütkepohl & Xu, 2012). Pemodelan PM2.5 karhutla juga rutin memanfaatkan skala log (Childs et al., 2022; Raffuse et al., 2024), sedangkan literatur *global panel forecasting* menekankan normalisasi skala lokal dan differencing agar satu model global (termasuk tree yang tidak mengekstrapolasi level) stabil lintas seri heterogen (Montero-Manso & Hyndman, 2021; Hewamalage et al., 2022; Triebe et al., 2023).
-
-Audit data mengonfirmasi syarat stabilisasi varians tersebut terpenuhi:
-
-1. **Positivity check**: seluruh kolom PM2.5 (`target`, `mean`, `max`, `night`, `h23`, lags, rollings) strictly positive (`min ≥ 0,233`, `0` nol). Hanya `nitrogen_dioxide_mean` (`62` nol) dan `dust_mean` (`41.153` nol) yang memuat nol → **`log1p(x) = log(1 + x)` aman pada seluruh kolom** dan memiliki kurtosis lebih rendah daripada `log(x)` (`6,21` vs `11,49` pada train).
-2. **Stasioneritas target lintas split dan level**:
-   - Aditif `y(t+1) - y(t)`: `std` melonjak `4,16×` dari train (`7,0419`) ke OOD (`29,2654`), dan di segmen OOD `y(t) ≥ 100` mencapai `118,90` (vs `2,30` di `<10` train).
-   - Log-ratio `log1p(y(t+1)) - log1p(y(t))`: `std` hampir konstan lintas split — train `0,2777`, val `0,2765`, OOD test `0,2800` (`1,01×`), serta homoscedastic lintas bucket train (`0,253–0,295`) dan hanya `0,356` pada OOD `≥100`.
-3. **Penurunan feature drift OOD**:
-   - Pada fitur utama PM2.5 (`h23`, `night_mean`, `max`, `roll14_mean`), transformasi `log1p(x) - log1p(y(t))` menurunkan rasio `std` OOD/train dari `3,00×–8,23×` menjadi `1,14×–1,22×`, dan menurunkan persentase observasi segmen `≥100` di luar `[train_min, train_max]` dari `11,9%–29,9%` menjadi **`0,00%`**.
-   - Pada co-pollutants (`PM10`, `CO`), `log1p(pol) - log1p(med14(pol))` menurunkan rasio `std` dari `3,55×–3,83×` menjadi `1,10×–1,37×`.
-   - Rolling std yang dihitung langsung pada seri `log1p(pm2_5_mean)` menurunkan rasio `std` dari `4,89×–5,54×` menjadi `1,02×–1,18×` (`0,00%` di atas max train).
-   - Korelasi `pm2_5_h23` terhadap target pada train meningkat dari `r = +0,361` (aditif) menjadi `r = +0,503` (log1p-ratio).
-
-#### Formulasi matematis
-
-- **Target log-anchored (`log_tgt`, `log_full`)**:
-
-  $$\Delta_{\log}(t+1) = \log(1 + y(t+1)) - \log(1 + y(t))$$
-
-  Target distandarkan dengan `μ_train`, `σ_train` sebelum fitting (`z = (Δ_log - μ_train) / σ_train`).
-
-- **Rekonstruksi utama (invers langsung — *conditional median*, selaras MAE; Hyndman & Athanasopoulos, 2021)**:
-  - Untuk arm anchored (`log_tgt`, `log_full`):
-
-    $$\hat{y}_{\text{direct}}(t+1) = \max\!\Big(0,\; \exp\!\big(\min(20,\; \log(1 + y(t)) + \hat{\Delta}_{\log}(t+1))\big) - 1\Big)$$
-
-  - Untuk arm kontrol tanpa anchor (`log_abs`):
-
-    $$\hat{y}_{\text{direct}}(t+1) = \max\!\Big(0,\; \exp\!\big(\min(20,\; \hat{y}_{\log}(t+1))\big) - 1\Big)$$
-
-  - Batas atas `20` pada argumen `exp` hanyalah *overflow guard* (`log1p(1228) = 7,11`) agar tidak memicu `inf`/`NaN` bila model linear overshoot, tanpa memotong prediksi wajar.
-  - `Simple Average` dirata-ratakan pada **ruang asli `µg/m³` setelah invers** (`mean` dari 4 prediksi model), konsisten dengan `e5`.
-
-- **Diagnostik retransformation bias (*Duan smearing* — *conditional mean*; Duan, 1983)**:
-  - Untuk mengukur dampak *Jensen's inequality* pada `MAE` vs `bias`/`RMSE`, hitung faktor smearing per model hanya dari **residual out-of-fold walk-forward CV pada train** (4 fold, sama dengan `script/optuna_utils.py`, bukan residual in-sample agar tidak bias oleh overfitting tree):
-
-    $$S_{\text{OOF}} = \frac{1}{n_{\text{OOF}}}\sum_{i \in \text{OOF}} \exp\!\big(e_{\log,i}\big)$$
-
-  - Rekonstruksi smearing: $\hat{y}_{\text{smear}} = \max(0, S_{\text{OOF}}\cdot (1 + y(t))\exp(\hat{\Delta}_{\log}) - 1)$ untuk arm anchored, dan $\hat{y}_{\text{smear}} = \max(0, S_{\text{OOF}}\cdot \exp(\hat{y}_{\log}) - 1)$ untuk `log_abs`.
-  - Laporkan `direct` sebagai keluaran utama dan `smear` sebagai tabel diagnostik pembanding.
-
-#### Pemetaan fitur pada `log_full` (34 fitur) dan `log_abs` (35 fitur)
-
-- **Arm `log_full` (34 fitur aktif, paralel dengan `e5 last`, tanpa dicampur pruning `e6`)**:
-
-  | Kelompok (`e5 last`) | Jumlah | Transformasi pada `log_full` |
-  |---|---:|---|
-  | PM2.5 level (`PM25_LEVEL_COLS` selain `pm2_5_mean`) | 12 | `log1p(x) - log1p(pm2_5_mean)` |
-  | Co-pollutants (6 polutan) | 6 | `log1p(pol) - log1p(trailing_median_14(pol))` |
-  | Rolling std (3, 7, 14 hari) | 3 | `rolling(w).std()` dihitung pada seri `log1p(pm2_5_mean)` per kota |
-  | Diff (`diff1`, `diff7`) | 2 | `log1p(pm2_5_mean) - log1p(pm2_5_lag1)` dan `- log1p(pm2_5_lag7)` |
-  | Spasial, UV, Kalender | 10 | Tetap (`uv_index_mean`, `latitude`, `longitude`, 7 kalender) |
-  | Skala kota | 1 | `city_scale_log = mean(\|log1p(y(t+1)) - log1p(y(t))\|)` per kota, fit hanya pada train |
-  | **Total aktif** | **34** | Sama persis jumlah slotnya dengan `e5 last` |
-
-- **Arm `log_abs` (35 fitur, kontrol tanpa anchor — menghindari `NaN` pada fitur bertanda)**:
-  - `13` kolom `PM25_LEVEL_COLS` + `6` `CO_POLLUTANTS` → `log1p(x)`.
-  - `pm2_5_diff1`, `pm2_5_diff7` → selisih `log1p` (`log1p(pm2_5_mean) - log1p(pm2_5_lag1/lag7)`), **bukan** `log1p(pm2_5_diff*)` karena `diff` dapat bernilai `< -1`.
-  - `pm2_5_roll{3,7,14}_std` → `rolling(w).std()` pada seri `log1p(pm2_5_mean)` per kota.
-  - `uv_index_mean`, `latitude`, `longitude`, dan `7` fitur kalender → tetap tanpa `log1p`.
-  - `city_target_enc_log` → `mean(log1p(target_pm2_5))` per kota, fit hanya pada train.
-
-#### Daftar arm `e7` (4 arm × 4 model + `avg`)
-
-| Arm | Target | Fitur | Tujuan ilmiah |
-|---|---|---|---|
-| `e5_last` | `y(t+1) - y(t)` | 34 fitur aditif `e5 last` | Kontrol baseline aditif dalam pipeline `e7` |
-| `log_tgt` | `log1p(y(t+1)) - log1p(y(t))` | 34 fitur aditif `e5 last` | Mengisolasi efek transformasi log pada target saja |
-| `log_full` | `log1p(y(t+1)) - log1p(y(t))` | 34 fitur log-anchored (`log_full`) | Representasi multiplikatif penuh (target + fitur scale-invariant) |
-| `log_abs` | `log1p(y(t+1))` | 35 fitur log-absolut (`log_abs`) | Kontrol tanpa anchor: menguji apakah log saja tanpa anchor masih terbentur batas `max(train)` pada model tree |
-
-#### Risiko & guardrail implementasi `e7`
-
-- **Overshoot eksponensial**: prediksi $\hat{\Delta}_{\log}$ positif yang ekstrem (khususnya pada model linear `Ridge`) dapat meledak saat di-`exp`-kan. Wajib audit `max_pred`, `RMSE`, dan `bias` di segmen `≥100` pada setiap model; evaluasi juga `avg_nonlinear` (`RF + XGB + xRFM`) sebagai diagnostik apabila Ridge mengalami overshoot.
-- **Keterbatasan domain**: hasil `e7` dinilai tidak hanya dari OOD MAE agregat, tetapi terutama dari apakah segmen `≥100 µg/m³` dan periode `established`/`transition` membaik dibanding `e5 last` (`66,06–66,19`) tanpa merusak `val` (`3,31`).
-
----
-
-### 10.5 Checklist Extended Plan (`e6` & `e7`)
+### 10.4 Checklist Extended Plan (`e6`)
 
 **Experiment 6 — Ablasi Fitur (`e5 → e6`)**
-- [ ] Bangun `experiments/experiment6/experiment6.ipynb` dari pipeline `e5 last` dengan perbaikan `block_bootstrap_delta` (*with replacement*)
-- [ ] Jalankan 11 arm (`full_e5`, `dedup`, 6 group ablation, 3 `val`-pruned) × 4 model + `Simple Average` pada Colab GPU
-- [ ] Simpan `e6_metrics.csv`, `e6_bootstrap.csv`, `e6_predictions.csv`, figure perbandingan, dan permutation importance ulang pada `dedup`/arm terbaik
-- [ ] Susun `experiments/experiment6/laporan.md`
-
-**Experiment 7 — Transformasi Log (`e5 → e7`)**
-- [ ] Bangun `experiments/experiment7/experiment7.ipynb` dari pipeline `e5 last` dengan perbaikan `block_bootstrap_delta`
-- [ ] Jalankan 4 arm (`e5_last`, `log_tgt`, `log_full`, `log_abs`) × 4 model + `Simple Average` pada Colab GPU
-- [ ] Hitung diagnostik `direct` vs `OOF Duan smearing` serta evaluasi segmen `<100`, `≥100`, dan periode onset (`normal`, `transition`, `established`)
-- [ ] Simpan `e7_metrics.csv`, `e7_bootstrap.csv`, `e7_predictions.csv`, figure evaluasi/kalibrasi, dan susun `experiments/experiment7/laporan.md`
+- [x] Bangun `experiments/experiment6/experiment6.ipynb` dari pipeline `e5 last`
+- [x] Jalankan 11 arm (`full_e5`, `dedup`, 6 group ablation, 3 `val`-pruned) × 4 model + `Simple Average`
+- [x] Simpan `e6_metrics.csv`, `e6_bootstrap.csv`, dan `e6_predictions.csv` (55 MB, *gitignored*)
+- [x] Susun `experiments/experiment6/laporan.md` *(selesai tanpa figure tambahan atau re-run permutation importance)*
 
 **Integrasi & pembaruan lintas eksperimen**
-- [ ] Perbarui `experiments/perbandingan.md` dan `experiments/OOD/ood_benchmark.ipynb` dengan hasil `e6` dan `e7`
-- [ ] Putuskan berdasarkan hasil empiris apakah kombinasi opsional (`e6 + e7`) atau re-tuning Optuna perlu dijalankan
-
----
-
-### 10.6 Referensi Metodologis (Extended Plan)
-
-- **Childs, M. L., Li, J., Wen, J., Heft-Neal, S., Driscoll, A., Wang, S., Gould, C. F., Qiu, M., Burney, J. A., & Burke, M. (2022).** *Daily Local-Level Estimates of Ambient Wildfire Smoke PM2.5 for the Contiguous US.* Environmental Science & Technology. DOI: `10.1021/acs.est.2c02934`.
-- **Duan, N. (1983).** *Smearing Estimate: A Nonparametric Retransformation Method.* Journal of the American Statistical Association.
-- **Hewamalage, H., Bergmeir, C., & Bandara, K. (2022).** *Global models for time series forecasting: A simulation study.* Pattern Recognition.
-- **Hyndman, R. J., & Athanasopoulos, G. (2021).** *Forecasting: Principles and Practice* (3rd ed., FPP3). OTexts (bagian transformasi Box-Cox/log dan *bias adjustment*).
-- **Lütkepohl, H., & Xu, F. (2012).** *The role of the log transformation in forecasting economic variables.* Empirical Economics.
-- **Montero-Manso, P., & Hyndman, R. J. (2021).** *Principles and algorithms for forecasting groups of time series: Locality and globality.* International Journal of Forecasting.
-- **Ott, W. R. (1990).** *A Physical Explanation of the Lognormality of Pollutant Concentrations.* Journal of the Air & Waste Management Association.
-- **Raffuse, S., O'Neill, S., & Schmidt, R. (2024).** *A model for rapid PM2.5 exposure estimates in wildfire conditions using routinely available data: rapidfire v0.1.3.* Geoscientific Model Development, 17, 381–397. DOI: `10.5194/gmd-17-381-2024`.
-- **Triebe, O., Freisinger, L., & Bergmeir, C. (2023).** *Global forecasting models: Normalization methods for heterogeneous time series panel data.* International Conference on Time Series and Forecasting (ITISE).
+- [x] Perbarui `experiments/perbandingan.md` dengan hasil `e6`
+- [ ] Putuskan berdasarkan hasil empiris apakah re-tuning Optuna perlu dijalankan

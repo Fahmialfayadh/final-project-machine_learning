@@ -1,6 +1,6 @@
 # Laporan Eksperimen 1 — e1 (Base Features)
 
-Notebook: `experiments/experiment1/experiment1.ipynb` · Evaluasi: `val` (`4.247` city-days, tahun 2026)
+Notebook: `experiments/experiment1/experiment1.ipynb` · Evaluasi: `val` (`4.247` city-days) · Backend: **cuML (GPU)**
 
 ---
 
@@ -17,17 +17,15 @@ Notebook: `experiments/experiment1/experiment1.ipynb` · Evaluasi: `val` (`4.247
 | Ridge | 4,02 | 6,08 | 0,867 | 4.247 |
 | Persistence | 4,23 | 6,58 | 0,844 | 4.247 |
 
-- Keempat model pada fitur dasar `e1` berhasil mengalahkan persistence baseline (`-5,0%` hingga `-9,2%` MAE); ensemble Avg `-9,5%`.
-- Model berbasis pohon (*tree-based ensembles* seperti XGBoost dan Random Forest) unggul dibandingkan model linier (Ridge) dan kernel non-linier (xRFM) pada set fitur dasar tanpa *lag*.
-- Meskipun tanpa fitur *lag* (hanya mengandalkan fitur meteorologi dan polutan pada hari $t$ ditambah koordinat geografis), Random Forest mampu mencetak MAE `3,84` ($R^2$ `0,872`), XGBoost `3,86` ($R^2$ `0,871`), dan ensemble Avg `3,83` ($R^2$ `0,876`).
+- Keempat model pada set fitur dasar `e1` mengalahkan *persistence baseline* (`-5,0%` hingga `-9,2%` MAE); `Ensemble Avg` mencapai penurunan `-9,5%` (`3,83` vs `4,23`).
+- Model berbasis pohon keputusan (`Random Forest` `3,84`, `XGBoost` `3,86`) mengungguli `xRFM` (`3,92`) dan `Ridge` (`4,02`) pada set fitur dasar tanpa *lag*.
+- Pada blok *test* OOD karhutla (`n = 4.774`, lihat [experiments/perbandingan.md](../perbandingan.md)), hanya `Ridge` (`9,30`) yang mengungguli *persistence* (`9,49`), sedangkan model nonlinear mengalami penurunan performa akibat keterbatasan ekstrapolasi (`13,10–15,33`).
 
 ---
 
-## 2. Feature Engineering & Pengaturan Fitur e1
+## 2. Spesifikasi Fitur dan Hyperparameter e1
 
-Fitur input `e1` terdiri atas **9 fitur polutan & meteorologi dasar** ditambah koordinat geografis (`latitude`, `longitude`), total **11 fitur** tanpa menyertakan *lag* atau *rolling statistics*.
-
-### Daftar Fitur (`FEATURES`)
+Fitur input `e1` terdiri atas **9 fitur polutan & meteorologi harian** (`≤ t`) dan **2 koordinat geografis** (`latitude`, `longitude`), total **11 fitur** tanpa *lag* maupun *rolling statistics*.
 
 ```python
 FEATURES = [
@@ -45,24 +43,25 @@ FEATURES = [
 ]
 ```
 
-*Catatan pembagian data (Strictly Chronological Split):*
-- **Train**: Tahun 2022–2025 (`38.626` baris) untuk tuning Optuna dan pelatihan model.
-- **Validation**: Tahun 2026 (`4.247` baris setelah *dropna* bersih) untuk evaluasi performa out-of-sample di tengah pergeseran distribusi ekstrem akibat kebakaran hutan/lahan.
+**Split kronologis (seragam untuk 31 kota, gap 14 hari):**
+- **Train:** `2022-08-05` – `2025-12-31` (`38.595` baris valid, karena `e1` tidak memerlukan *warm-up* jendela *lag/rolling*).
+- **Validation (*in-distribution*):** `2026-01-15` – `2026-05-31` (`4.247` baris, max `110,27 µg/m³`). Evaluasi *drift* karhutla dilakukan terpisah pada blok *OOD test* (`2026-06-15` – `2026-11-15`).
 
-### Parameter Terbaik Optuna (Eksperimen 1)
+### Parameter Terbaik Optuna (e1)
 
-| Model | Parameter Terbaik |
+| Model | Parameter |
 |---|---|
-| Ridge | `alpha=58.71` |
-| Random Forest | `n_estimators=400`, `min_samples_leaf=12`, `max_features=0.33` |
-| XGBoost | `n_estimators=400`, `learning_rate=0.02`, `max_depth=6`, `subsample=0.65` |
-| xRFM | `n_trees=2`, `max_leaf_size=2310`, `bandwidth=8.76`, `reg=0.001` |
+| Ridge | `alpha=58,7131` |
+| Random Forest | `n_estimators=400`, `min_samples_leaf=12`, `max_features=0,3325` |
+| XGBoost | `n_estimators=400`, `learning_rate=0,01995`, `max_depth=6`, `subsample=0,6456` |
+| xRFM | `n_trees=2`, `max_leaf_size=2310`, `bandwidth=8,762`, `reg=0,000985` |
 
 ---
 
 ## 3. Perbandingan Model (RQ1)
 
-![Perbandingan MAE antar model](figures/comparison_mae.png)
+![Perbandingan model validation e1](figures/model_comparison_val.png)
+![Perbandingan model OOD test e1](figures/model_comparison_test.png)
 
 **XGBoost**
 ![Evaluasi XGBoost](figures/eval_xgb.png)
@@ -77,27 +76,25 @@ FEATURES = [
 ![Evaluasi Ridge](figures/eval_ridge.png)
 
 Temuan spesifik pada `e1`:
-- **Keunggulan Ensemble Pohon**: XGBoost dan Random Forest langsung menunjukkan performa tangguh meski tanpa informasi historis lampau (*lag*), didorong oleh kemampuan menangkap interaksi non-linier antara polutan sekunder (`pm10`, `nitrogen_dioxide`, `ozone`) dan meteorologi.
-- **Keterbatasan Ridge**: Model linier Ridge tertinggal (MAE `4,02`), menunjukkan bahwa hubungan antara prediktor cuaca/polutan harian dengan target $\hat{y}(c, t+1)$ bersifat non-linier kompleks yang memerlukan ensemble pohon atau penambahan fitur historis di eksperimen berikutnya (`e2`).
+- **Keunggulan model pohon pada fitur dasar:** `Random Forest` dan `XGBoost` menangkap interaksi nonlinear antara polutan harian (`pm2_5_mean`, `pm2_5_max`, `pm10_mean`, gas pendamping) dan lokasi geografis tanpa memerlukan memori *lag*.
+- **Keterbatasan model linear:** `Ridge` mencatat MAE tertinggi di antara keempat model (`4,02`), menunjukkan hubungan fitur dasar terhadap target hari berikutnya bersifat nonlinear sebelum informasi *lag* ditambahkan pada `e2`.
 
 ---
 
-## 4. Kontribusi Fitur e1 (Feature Importance / Permutation Importance)
+## 4. Kontribusi Fitur e1 (RQ2)
 
 ![Importance XGBoost](figures/importance_xgb.png)
 ![Importance Random Forest](figures/importance_rf.png)
 ![Importance xRFM](figures/importance_xrfm.png)
 ![Importance Ridge](figures/importance_ridge.png)
 
-- **`pm2_5_mean` dan `pm2_5_max`**: Menjadi prediktor terpenting di Ridge, Random Forest, dan XGBoost (ΔMAE `5,32`/`1,91`, `3,03`/`2,06`, `6,11`/`1,83`); xRFM menempatkan keduanya hampir setara (`3,33` vs `3,23`). Ini mengonfirmasi kuatnya sinyal persisten PM2.5 harian.
-- **`pm10_mean`**: Masih memberi kontribusi kecil di Random Forest (`0,41`), tetapi jauh di bawah dua fitur PM2.5.
-- **Koordinat Geografis (`latitude`, `longitude`)**: Membantu model menangkap perbedaan spasial tingkat polusi antar 31 kota di Indonesia; kontribusinya paling terlihat di xRFM (`longitude` `0,66`, `latitude` `0,51`).
+- **`pm2_5_mean` dan `pm2_5_max`** menjadi dua fitur paling dominan di seluruh model (`ΔMAE` `5,32`/`1,91` di Ridge, `3,03`/`2,06` di Random Forest, `6,11`/`1,83` di XGBoost, serta `3,33`/`3,23` di xRFM).
+- **`pm10_mean`** memberi kontribusi moderat pada Random Forest (`0,41`) dan xRFM (`0,56`).
+- **Koordinat geografis (`latitude`, `longitude`)** membantu membedakan profil polusi dasar antar kota, paling terlihat pada `xRFM` (`longitude 0,66`, `latitude 0,51`).
 
 ---
 
 ## 5. Segmen Ekstrem pada Validation (RQ3)
-
-Evaluasi performa pada kondisi polusi ekstrem ($\ge 100\ \mu\text{g/m}^3$) di tahun 2026:
 
 | Segmen | XGBoost | Random Forest | xRFM | Ridge | Persistence |
 |---|---:|---:|---:|---:|---:|
@@ -106,12 +103,12 @@ Evaluasi performa pada kondisi polusi ekstrem ($\ge 100\ \mu\text{g/m}^3$) di ta
 | MAE `≥100` (`n=6`) | 15,70 | 14,83 | **13,91** | 15,21 | 11,70 |
 | RMSE `≥100` (`n=6`) | 18,35 | 18,26 | **15,48** | 16,51 | 14,86 |
 
-*(Catatan: Rincian segmen ekstrem pada `e1` menunjukkan bahwapersistence baseline masih lebih stabil pada sampel ekstrem yang sangat sedikit (`n=6`), sebuah motivasi kuat untuk memperkaya fitur lag dan temporal di `e2` dan `e3`).*
+Pada `n = 6` baris `≥100 µg/m³` di blok `validation`, keempat model belum mengungguli *persistence* (`11,70` MAE); `xRFM` mencatatkan galat paling mendekati (`13,91`).
 
 ---
 
-## 6. Kesimpulan e1
+## 6. Kesimpulan dan Artefak
 
-1. Eksperimen 1 membuktikan bahwa model berbasis *ensemble* pohon (XGBoost & Random Forest) dengan 11 fitur dasar `e1` mampu memberikan performa awal yang sangat baik (MAE `3,84–3,86`, $R^2$ `0,871–0,872`; ensemble Avg `3,83`, $R^2$ `0,876`), mengungguli persistence baseline (`4,23`).
-2. Fitur dasar tanpa *lag* sudah cukup kuat untuk menangkap tren umum, namun memerlukan ekspansi fitur historis (*lag* dan *rolling statistics*) pada eksperimen selanjutnya (`e2` dan `e3`) untuk meningkatkan ketahanan terhadap lonjakan polusi ekstrem.
-3. Artefak model tersimpan di direktori `experiments/experiment1/models/`.
+1. Set fitur dasar `e1` (11 fitur) menurunkan MAE *validation* hingga `3,83` (`Ensemble Avg`, `-9,5%` vs *persistence* `4,23`), dengan `Random Forest` (`3,84`) dan `XGBoost` (`3,86`) sebagai model tunggal terbaik.
+2. Absennya informasi historis (*lag*, *rolling*) membatasi performa pada segmen ekstrem `≥100 µg/m³` maupun akurasi `Ridge`, yang menjadi motivasi penambahan fitur historis pada `e2` dan `e3`.
+3. Artefak terlatih tersimpan di `experiments/experiment1/model/` (`best_rf_model_e1.pkl` berstatus *gitignored* karena ukuran >100 MB).

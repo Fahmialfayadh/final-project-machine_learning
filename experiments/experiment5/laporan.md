@@ -1,258 +1,196 @@
-# Laporan Eksperimen 5 — e5 (Representasi perubahan harian)
+# Laporan Eksperimen 5 — e5 (Representasi Perubahan Harian: `abs` vs. `last`)
 
-Notebook: `experiments/experiment5/experiment5.ipynb`
-Evaluasi: `val` 4.247 city-days · `test` OOD 4.774 city-days
+Notebook: `experiments/experiment5/experiment5.ipynb` · Evaluasi: `val` (`4.247` city-days) & `test` OOD (`4.774` city-days)
 
 ---
 
-## 1. Perubahan utama: target adalah perubahan, bukan niali exact
+## 1. Perubahan Utama: Target adalah Perubahan Harian, Bukan Level Absolut
 
-Eksperimen e1–e4 memprediksi level absolut PM2.5:
-
-$$
-\hat{y}(t+1) = f(X_t), \qquad y(t+1) = \text{pm2.5 mean hari } t+1
-$$
-
-e5 dengan arm final `last` memprediksi perubahan harian:
+Eksperimen `e1`–`e4` memprediksi level absolut PM2.5:
 
 $$
-\hat{r}(t+1) = g(Z_t), \qquad r(t+1) = y(t+1) - y(t)
+\hat{y}(t+1) = f(X_t), \qquad y(t+1) = \text{pm2\_5\_mean}(t+1)
 $$
 
+Pada `e5`, representasi `last` memprediksi perubahan harian terhadap `y(t)` dan merekonstruksi prediksi level absolut:
+
 $$
-\hat{y}(t+1) = y(t) + \hat{r}(t+1)
+\hat{r}(t+1) = g(Z_t), \qquad r(t+1) = y(t+1) - y(t), \qquad \hat{y}(t+1) = y(t) + \hat{r}(t+1)
 $$
 
-Perbedaan ini bukan sekadar transformasi fitur. Model tidak lagi diminta menebak level absolut dari fitur level; model hanya memprediksi selisih harian, sedangkan level hari ini dibawa langsung oleh anchor `y(t)`.
+Model tidak lagi diminta menebak level absolut dari fitur level; level saat ini dibawa langsung oleh `y(t)`, sehingga model hanya mempelajari arah dan besaran deviasi harian.
 
-Contoh: jika `y(t) = 100` dan model memprediksi `r(t+1) = +5`, output adalah `105`. Model absolut harus memprediksi `105` secara langsung dari fitur level; model anchored cukup memprediksi `+5`.
+### 1.1 Konsekuensi pada Fitur
 
-### 1.1 Konsekuensi pada fitur
-
-| Kelompok | e1–e4 (absolut) | e5 `last` |
+| Kelompok | `abs` (`e4` baseline) | `last` (representasi perubahan) |
 |---|---|---|
-| Level PM2.5 (13 fitur) | `y(t)` | `x - y(t)` |
-| Co-pollutant (6 fitur) | `rolling median 14` | `x - rolling median 14` per polutan |
-| Invarian (5 fitur) | rolling std, diff1, diff7 | tetap |
-| Spasial & cuaca (3 fitur) | `uv_index_mean`, `latitude`, `longitude` | tetap |
-| Kalender (7 fitur) | tanggal target `t+1` | tetap |
-| Kota (1 fitur) | `city_target_enc` | `city_scale_last` |
+| Level PM2.5 | Nilai absolut $x$ (`13` fitur: harian, *lag*, *rolling*, malam) | $x - y(t)$ untuk `12` fitur (`pm2_5_mean - y(t) ≡ 0` dihilangkan) |
+| Co-pollutant (`6` fitur) | Nilai absolut harian $x$ | $x - \text{trailing median}_{14}(x)$ per polutan |
+| Invarian (`5` fitur) | `roll3/7/14_std`, `diff1`, `diff7` | Tetap |
+| Spasial & cuaca (`3` fitur) | `uv_index_mean`, `latitude`, `longitude` | Tetap |
+| Kalender (`7` fitur) | Tanggal target `t+1` | Tetap |
+| Kota (`1` fitur) | `city_target_enc` (*train-only mean* level) | `city_scale_last` (*train-only mean* $\|y(t+1)-y(t)\|$) |
 
-Total kolom sebelum pembersihan adalah 35. Pada arm `last`, `rel_pm2_5_mean` bernilai konstan 0 sehingga dibuang; model dilatih dengan **34 fitur**.
+Total fitur aktif adalah **`35`** untuk `abs` dan **`34`** untuk `last`. `city_scale_last` mempertahankan skala variabilitas masing-masing kota tanpa membawa level absolutnya.
 
-`city_target_enc` diganti `city_scale_last`, yaitu rata-rata deviasi absolut per kota pada train. Fitur ini mempertahankan skala variabilitas kota tanpa membawa level absolutnya.
+### 1.2 Standardisasi Target
 
-### 1.2 Standardisasi target
-
-Target residual distandarkan dengan mean dan std train:
+Target masing-masing arm distandarkan memakai mean dan standar deviasi `train`:
 
 $$
-z = \frac{r - \mu}{\sigma}, \qquad \hat{r} = \hat{z}\sigma + \mu
+z = \frac{\text{target} - \mu}{\sigma}, \qquad \widehat{\text{target}} = \hat{z}\sigma + \mu
 $$
 
-Untuk arm `last`, `μ = 0,001` dan `σ = 7,0419`. Standardisasi membuat regularisasi yang dibekukan dari e4 tetap sebanding antara target absolut dan residual; model dan hyperparameter tidak berubah.
+Untuk arm `last`, $\mu = 0{,}0010$ dan $\sigma = 7{,}0419$. Standardisasi menjaga kesetaraan skala regularisasi `Ridge` dan `xRFM` terhadap hyperparameter yang dibekukan dari `e4`.
 
-### 1.3 Alasan e5 diperlukan
+### 1.3 Alasan `e5` Diperlukan
 
-Pada test OOD karhutla, model absolut tidak dapat mengekstrapolasi level. Random Forest dan XGBoost absolut tidak pernah memprediksi di atas target maksimum train (`278,13 µg/m³`), sementara target test mencapai `1.228,37 µg/m³`. Akibatnya prediksi tertahan di kisaran train dan terjadi underprediction besar.
-
-Representasi `last` memindahkan tugas ekstrapolasi level ke `y(t)`. Model hanya perlu mempelajari deviasi harian yang skalanya jauh lebih stabil, sehingga level shift tidak harus dipelajari dari fitur absolut.
+Pada blok *test* OOD karhutla, model pohon absolut tidak dapat memprediksi di atas maksimum target latih (`278,13 µg/m³`), sementara `test` mencapai `1.228,37 µg/m³`. Representasi `last` memindahkan kebutuhan ekstrapolasi level ke `y(t)`, sementara model hanya mempelajari perubahan harian yang jauh lebih stasioner.
 
 ---
 
-## 2. Desain eksperimen
+## 2. Desain Eksperimen
 
 ### 2.1 Split
 
 | Split | Periode target | Baris | Peran |
 |---|---|---:|---|
-| Train | 2022-08-05 – 2025-12-31 | 38.161 | Fitting |
-| Val | 2026-01-15 – 2026-05-31 | 4.247 | Evaluasi in-distribution |
-| Test | 2026-06-15 – 2026-11-15 | 4.774 | Evaluasi OOD |
-
-Jarak antar-blok adalah 14 hari. Baris train berkurang 434 karena warm-up lag/rolling.
+| Train | `2022-08-05` – `2025-12-31` | `38.161` | *Fitting* (setelah *warm-up* 14 hari) |
+| Val | `2026-01-15` – `2026-05-31` | `4.247` | Evaluasi *in-distribution* |
+| Test (OOD) | `2026-06-15` – `2026-11-15` | `4.774` | Evaluasi OOD karhutla |
 
 ### 2.2 Hyperparameter
 
-Hyperparameter e4 dibekukan; tidak ada tuning ulang di e5.
+Hyperparameter dibekukan dari hasil tuning `e4` (tanpa tuning ulang di `e5`) agar efek representasi (`abs` vs `last`) terisolasi bersih:
 
 | Model | Parameter |
 |---|---|
-| Ridge | `alpha = 24,6583` |
-| Random Forest | `n_estimators = 600`, `min_samples_leaf = 5`, `max_features = 0,4273` |
-| XGBoost | `n_estimators = 400`, `learning_rate = 0,01995`, `max_depth = 6`, `subsample = 0,6456` |
-| xRFM | `n_trees = 2`, `max_leaf_size = 2310`, `bandwidth = 8,762`, `reg = 0,000985` |
+| Ridge | `alpha=24,6583` |
+| Random Forest | `n_estimators=600`, `min_samples_leaf=5`, `max_features=0,4273` |
+| XGBoost | `n_estimators=400`, `learning_rate=0,01995`, `max_depth=6`, `subsample=0,6456` |
+| xRFM | `n_trees=2`, `max_leaf_size=2310`, `bandwidth=8,762`, `reg=0,000985` |
 
-Empat model dijalankan untuk kedua arm (`abs` dan `last`). Ensemble yang dipakai adalah simple average dari keempat prediksi.
+Keempat model dijalankan untuk `abs` dan `last`; ensemble yang dievaluasi adalah *Simple Average* dari keempat prediksi pada ruang asli `µg/m³`.
 
-### 2.3 Anti-leakage
+### 2.3 Anti-Leakage dan Protokol Evaluasi
 
-- Semua fitur memakai informasi sampai `t`; kalender memakai tanggal target `t+1`.
-- `city_scale_last` dan statistik target (`μ`, `σ`) di-fit hanya pada train.
-- Baseline co-pollutant (rolling median 14) dihitung pada seri kontinu per kota; nilai pada hari `t` hanya memakai observasi sampai `t`.
-- Test tidak dipakai untuk fitting maupun pemilihan hyperparameter.
-
-### 2.4 Evaluasi
-
-Metrik utama adalah MAE, RMSE, dan R². Analisis tambahan memakai bias (`y - ŷ`; positif berarti underprediction), slope regresi `y` terhadap `ŷ`, segmen `<100` dan `≥100 µg/m³`, periode onset, serta paired block bootstrap 14 hari (500 replikasi).
-
-Periode test didefinisikan per kota:
-
-| Periode | Definisi |
-|---|---|
-| `normal` | Sebelum onset pertama |
-| `transition` | 7 hari pertama setelah onset |
-| `established` | Setelah jendela transisi |
-| `no_onset` | Kota tanpa kejadian di atas P99 train |
+- Semua fitur memakai informasi hingga `t`; kalender memakai tanggal target `t+1`.
+- `city_target_enc`, `city_scale_last`, dan parameter standardisasi target ($\mu, \sigma$) di-*fit* hanya pada `train`; *trailing rolling median* 14 hari co-pollutant dihitung per kota pada histori `≤ t`.
+- Metrik evaluasi: `MAE`, `RMSE`, `R²`, `bias` ($\overline{y - \hat{y}}$; positif = *underprediction*), *calibration slope* ($y \sim \hat{y}$), segmen `<100` vs `≥100 µg/m³`, periode onset (`normal`, `transition` 7 hari pasca-onset pertama melebihi `P99` train kota masing-masing, `established`, `no_onset`), dan *paired 14-day block bootstrap* (500 replikasi).
 
 ---
 
 ## 3. Hasil
 
-### 3.1 Validation (in-distribution)
+### 3.1 Validation (*In-Distribution*, `n = 4.247`)
 
-| Model | `abs` MAE | `last` MAE |
-|---|---:|---:|
-| Ridge | 3,29 | 3,38 |
-| Random Forest | 3,22 | 3,36 |
-| XGBoost | 3,22 | 3,29 |
-| xRFM | 3,31 | 3,36 |
-| Simple average | 3,20 | 3,31 |
-| Persistence | 4,23 | 4,23 |
+| Model | `abs` MAE | `last` MAE | `last` RMSE | `last` R² |
+|---|---:|---:|---:|---:|
+| Ridge | 3,29 | 3,38 | 5,21 | 0,902 |
+| Random Forest | 3,22 | 3,36 | 5,25 | 0,901 |
+| XGBoost | 3,22 | **3,29** | **5,13** | **0,905** |
+| xRFM | 3,31 | 3,36 | 5,28 | 0,900 |
+| Simple average | **3,20** | 3,31 | 5,14 | 0,905 |
+| Persistence | 4,23 | 4,23 | 6,58 | 0,844 |
 
-Pada val, `last` lebih buruk `0,05–0,14` MAE dari `abs`. Selisih ini konsisten dengan trade-off representasi: level absolut masih mudah diprediksi saat distribusi belum bergeser.
+![Perbandingan model validation e5 last](figures/model_comparison_val.png)
 
-### 3.2 Test OOD
+Pada blok `val`, `last` lebih buruk `0,05–0,14` MAE dibanding `abs`, konsisten dengan karakteristik rezim stasioner di mana level absolut masih mudah dipelajari langsung.
 
-| Model | `abs` MAE | `last` MAE | `last` RMSE | `last` R² | `last` bias |
+### 3.2 Test OOD (`n = 4.774`)
+
+| Model | `abs` MAE | `last` MAE | `last` RMSE | `last` R² | `last` Bias |
 |---|---:|---:|---:|---:|---:|
 | Persistence | 9,49 | 9,49 | 29,26 | 0,856 | +0,01 |
 | Ridge | 9,26 | 9,50 | 34,82 | 0,796 | +3,05 |
-| Random Forest | 12,13 | **8,57** | 28,67 | 0,862 | +1,26 |
-| XGBoost | 12,11 | **8,51** | 28,66 | 0,862 | +1,07 |
-| xRFM | 13,90 | **8,58** | 28,83 | 0,860 | +0,86 |
-| Simple average | 11,54 | **8,49** | 28,10 | 0,867 | +1,56 |
+| Random Forest | 12,13 | 8,57 | 28,67 | 0,862 | +1,26 |
+| XGBoost | 12,11 | 8,51 | 28,66 | 0,862 | +1,07 |
+| xRFM | 13,90 | 8,58 | 28,83 | 0,860 | +0,86 |
+| Simple average | 11,54 | **8,49** | **28,10** | **0,867** | +1,56 |
 
-Temuan utama:
+![Perbandingan model OOD test e5 last](figures/model_comparison_test.png)
 
-- `last` average mencapai MAE `8,49`, lebih rendah `1,00` (`-10,5%`) dari persistence `9,49`.
-- XGBoost `last` (`8,51`), RF (`8,57`), dan xRFM (`8,58`) semuanya mengalahkan persistence.
-- Ridge `last` (`9,50`) tidak memperbaiki persistence; gain berasal dari model nonlinear.
-- Model absolut nonlinear memburuk tajam: RF `12,13`, XGB `12,11`, xRFM `13,90`. Hanya Ridge absolut yang mendekati persistence (`9,26`).
+- **`last` Simple Average** mencapai MAE **`8,49`** (**`-10,5%`** vs *persistence* `9,49`), diikuti `XGBoost` (`8,51`), `Random Forest` (`8,57`), dan `xRFM` (`8,58`).
+- `Ridge last` (`9,50`) tidak mengungguli *persistence* maupun `Ridge abs` (`9,26`); perbaikan berasal dari pemulihan kemampuan ekstrapolasi model nonlinear.
 
-### 3.3 Mekanisme: bias, kalibrasi, dan segmen
+### 3.3 Mekanisme: Bias, Kalibrasi, Segmen, dan Periode Onset
 
-Perbandingan Random Forest:
+| Indikator Diagnostik (OOD Test, Random Forest) | `abs` RF | `last` RF | Persistence |
+|---|---:|---:|---:|
+| MAE keseluruhan (`n = 4.774`) | 12,13 | **8,57** | 9,49 |
+| Signed bias ($y - \hat{y}$) | +7,92 | **+1,26** | +0,01 |
+| Calibration slope ($y \sim \hat{y}$) | 1,89 | **0,96** | 0,93 |
+| Proporsi prediksi > max train (`278,13 µg/m³`) | 0,000 | 0,011 | 0,012 |
+| MAE `<100` (`n = 4.530`) | **5,27** | 5,47 | 6,44 |
+| MAE `≥100` (`n = 244`) | 139,46 | **66,19** | 66,21 |
+| MAE `normal` (`n = 1.964`) | **3,63** | 3,77 | 4,32 |
+| MAE `transition` (`n = 201`) | 12,55 | **12,31** | 13,04 |
+| MAE `established` (`n = 2.301`) | 20,75 | **13,26** | 14,58 |
 
-| Indikator | `abs` RF | `last` RF |
-|---|---:|---:|
-| MAE | 12,13 | 8,57 |
-| Bias | +7,92 | +1,26 |
-| Slope | 1,89 | 0,96 |
-| Proporsi prediksi di atas target maksimum train | 0,000 | 0,011 |
-| MAE `<100` (`n = 4.530`) | 5,27 | 5,47 |
-| MAE `≥100` (`n = 244`) | 139,46 | 66,19 |
-| MAE `normal` | 3,63 | 3,77 |
-| MAE `transition` | 12,55 | 12,31 |
-| MAE `established` | 20,75 | 13,26 |
+- `abs` RF mengalami *underprediction* sistematis (`bias +7,92`, `slope 1,89`, `clip_frac = 0,000`). Representasi `last` menurunkan bias ke `+1,26`, memulihkan *slope* ke `0,96`, dan membuka prediksi di atas batas maksimum *train* (`1,1%` baris).
+- Perbaikan berasal terutama dari periode `established` (`20,75 → 13,26`) dan pencegahan galat masif pada segmen `≥100` (`139,46 → 66,19`). Namun pada segmen `≥100`, `last` hanya setara *persistence* (`66,19` vs `66,21`; `last avg` `66,06`), dan pada minggu `transition` perbaikan sangat tipis (`12,31` vs `12,55`).
 
-Interpretasi:
+### 3.4 Block Bootstrap (`test` OOD)
 
-- Bias `abs` RF `+7,92` menunjukkan underprediction sistematis; `last` menurunkannya ke `+1,26`.
-- Slope `abs` `1,89` menunjukkan prediksi terkompresi ke arah mean. Slope `last` `0,96` mendekati 1, artinya kalibrasi jauh lebih baik.
-- RF/XGB absolut tidak pernah memprediksi di atas `278,13 µg/m³` (`clip_frac = 0`). `last` memprediksi di atas batas itu pada sekitar `1,1%` baris, sesuai kebutuhan test.
-- Gain agregat berasal dari segmen ekstrem dan periode `established`. Pada segmen `<100`, `last` justru sedikit lebih buruk (`5,47` vs `5,27`).
-- Pada segmen `≥100`, `last` setara persistence (`66,19` vs `66,21`), sedangkan `abs` RF jauh lebih buruk (`139,46`). Dengan demikian, `last` tidak menambah skill pada magnitudo ekstrem; ia mencegah error ekstrem.
-- `transition` nyaris tidak berubah (`12,31` vs `12,55`). Model `last` tetap kesulitan pada minggu onset.
-
-### 3.4 Block bootstrap
-
-ΔMAE negatif berarti model pertama lebih baik.
+Selisih MAE ($\Delta\text{MAE} = \text{MAE}_{\text{last}} - \text{MAE}_{\text{ref}}$; nilai negatif berarti `last` lebih baik):
 
 | Perbandingan | ΔMAE | 95% CI |
 |---|---:|---:|
-| `last` avg − persistence | −1,00 | [−1,21; −0,79] |
-| `last` RF − persistence | −0,92 | [−1,13; −0,72] |
-| `last` XGB − persistence | −0,98 | [−1,19; −0,75] |
-| `last` xRFM − persistence | −0,91 | [−1,07; −0,76] |
-| `last` Ridge − persistence | +0,01 | [−0,35; +0,41] |
-| `last` avg − `abs` | −3,05 | [−4,92; −0,80] |
-| `last` RF − `abs` | −3,56 | [−5,68; −0,95] |
-| `last` XGB − `abs` | −3,60 | [−5,72; −0,90] |
-| `last` xRFM − `abs` | −5,32 | [−8,38; −1,60] |
-| `last` Ridge − `abs` | +0,25 | [−0,01; +0,53] |
+| `last` avg − persistence | −1,001 | [−1,250; −0,739] |
+| `last` XGB − persistence | −0,976 | [−1,252; −0,718] |
+| `last` RF − persistence | −0,918 | [−1,158; −0,658] |
+| `last` xRFM − persistence | −0,907 | [−1,074; −0,702] |
+| `last` Ridge − persistence | +0,014 | [−0,472; +0,563] |
+| `last` avg − `abs` | −3,054 | [−5,827; −0,666] |
+| `last` RF − `abs` | −3,557 | [−6,823; −0,859] |
+| `last` XGB − `abs` | −3,600 | [−6,983; −0,845] |
+| `last` xRFM − `abs` | −5,319 | [−9,979; −1,433] |
+| `last` Ridge − `abs` | +0,247 | [−0,187; +0,561] |
 
-Semua model nonlinear `last` lebih baik dari persistence dan `abs` dengan CI yang tidak melewati nol. Ridge tidak menunjukkan perbedaan signifikan.
+### 3.5 Perbandingan dengan `e4` pada OOD
 
-### 3.6 Perbandingan dengan e4 pada OOD
-
-| Model | e4 | e5 `last` |
+| Model | `e4` | `e5 last` |
 |---|---:|---:|
 | Persistence | 9,49 | 9,49 |
-| Ridge | 9,26 | 9,50 |
-| Random Forest | 12,18 | 8,57 |
-| XGBoost | 12,13 | 8,51 |
-| xRFM | 14,62 | 8,58 |
-| Simple average | 11,70 | 8,49 |
-| Blending | 10,88 | — |
-| Stacking | 10,76 | — |
+| Ridge | **9,26** | 9,50 |
+| Random Forest | 12,18 | **8,57** |
+| XGBoost | 12,13 | **8,51** |
+| xRFM | 14,62 | **8,58** |
+| Ensemble Avg | 11,70 | **8,49** |
+| Ensemble Blend | 10,88 | — |
+| Ensemble Stack | 10,76 | — |
 
-`last` average `8,49` adalah hasil OOD terbaik, lebih baik `0,77` dari model e4 terbaik (Ridge `9,26`). Ridge e5 tidak memperbaiki Ridge e4; keunggulan e5 terletak pada model nonlinear yang sebelumnya gagal mengekstrapolasi.
-
-Catatan: kolom `abs` di laporan ini adalah re-fit e4 di dalam pipeline e5, dengan target absolut distandarkan memakai mean/std train. Modelnya bukan objek e4 yang sama persis. Selisihnya kecil (mis. xRFM `13,90` vs `14,62`), tetapi angka e4 pada tabel di atas diambil dari benchmark OOD e4, bukan dari kolom `abs`.
+`e5 last Simple Average` (`8,49`) mengungguli model `e4` terbaik pada blok OOD (`Ridge 9,26`) sebesar `0,77 µg/m³`. *(Catatan: kolom `abs` pada §3.1–§3.4 merupakan re-fit target absolut di dalam pipeline `e5` dengan target distandarkan, bukan objek model `e4` terpisah.)*
 
 ---
 
-## 4. Batasan
+## 4. Keterbatasan
 
-1. **Val lebih buruk.** `last` menambah `0,05–0,14` MAE pada val. Representasi ini bukan peningkatan universal; nilainya muncul saat terjadi level shift.
-2. **Ruang representasi terbatas.** Hanya dua representasi dibandingkan (`abs` dan `last`); varian lain di luar `last` tidak diuji di laporan ini.
-3. **Satu blok OOD.** Test hanya mencakup satu musim karhutla. Generalisasi ke tahun lain belum diuji.
-4. **Magnitudo ekstrem belum terpecahkan.** Pada `≥100 µg/m³`, `last` setara persistence. Gain berasal dari mencegah error ekstrem, bukan dari memprediksi besaran ekstrem.
-5. **Minggu transisi belum terpecahkan.** MAE `transition` tetap sekitar `12–13` di semua arm.
-6. **Ridge tidak membaik.** Regularisasi linear pada target residual tidak memberikan keuntungan yang sama dengan model nonlinear.
-7. **Ensemble terbatas pada simple average.** Blending dan stacking tidak dievaluasi untuk e5.
+1. **Trade-off *in-distribution*:** `last` menambah `0,05–0,14` MAE pada `val` (`3,31` vs `3,20`).
+2. **Ekstrem & transisi:** pada `≥100 µg/m³` (`66,19`) dan `transition` (`12,31`), `last` hanya setara *persistence* karena tidak ada fitur eksogen (hotspot/cuaca `t+1`).
+3. **Cakupan terbatas:** `e5` hanya menguji dua representasi (`abs` vs `last`) pada satu musim karhutla (Jun–Nov 2026) dengan hyperparameter `e4` yang dibekukan dan `Simple Average` saja.
+4. **Ridge tidak membaik:** regularisasi linear pada target residual (`9,50`) lebih buruk dari `Ridge abs` (`9,26`).
 
 ---
 
-## 5. Artefak dan reproduksi
-
-### 5.1 Artefak
+## 5. Artefak
 
 | Lokasi | Isi |
 |---|---|
-| `experiments/experiment5/experiment5.ipynb` | Notebook lengkap dengan output |
-| `experiments/experiment5/metrics/e5_metrics.csv` | Metrik per arm, model, split, periode, segmen |
-| `experiments/experiment5/metrics/e5_bootstrap.csv` | Paired block bootstrap |
-| `experiments/experiment5/metrics/e5_fit_log.csv` | Jumlah fitur, target std, durasi fit |
-| `experiments/experiment5/metrics/e5_results.md` | Ringkasan mentah hasil OOD |
-| `experiments/experiment5/figures/` | Empat figure evaluasi |
-| `experiments/experiment5/model/` | 8 model pickle (gitignored) |
+| `experiments/experiment5/experiment5.ipynb` | Notebook `e5` (`abs` vs `last`) |
+| `experiments/experiment5/metrics/e5_metrics.csv` | Metrik lengkap per arm, model, split, periode, dan segmen |
+| `experiments/experiment5/metrics/e5_bootstrap.csv` | Hasil *paired 14-day block bootstrap* |
+| `experiments/experiment5/metrics/e5_fit_log.csv` | Log fitur, deviasi target, dan waktu fit |
+| `experiments/experiment5/metrics/e5_results.md` | Ringkasan hasil OOD |
+| `experiments/experiment5/figures/model_comparison_{val,test}.png` | Grafik perbandingan `last` vs *persistence* |
+| `experiments/experiment5/model/` | Model tersimpan (*gitignored*) |
 
-Figure:
-
-| File | Isi |
-|---|---|
-| `fig_mae_test.png` | MAE test per arm dan model |
-| `fig_delta_vs_abs.png` | Selisih MAE terhadap `abs` |
-| `fig_bias_by_period.png` | Bias per periode onset |
-| `fig_anchor_tracking.png` | Pergerakan `y(t)` dan target |
-
-Model `last_*.pkl` diperlukan oleh `experiments/OOD/ood_benchmark.ipynb`. File ini tidak di-commit; OOD benchmark akan melewati kolom e5 jika model tidak tersedia. Notebook benchmark tersebut sudah memuat kolom `e5 last` di samping e1–e4.
-
-### 5.2 Cara menjalankan
-
-1. Buka notebook di Colab dengan runtime GPU.
-2. Jalankan instalasi: `requirements.txt`, `requirements-gpu.txt`, lalu `xrfm[cu12]`.
-3. Jalankan seluruh cell. Artefak ditulis ke `MyDrive/final-project-machine_learning/experiments/experiment5`.
-4. Untuk menimpa lokasi output, set `E5_OUTPUT_ROOT`.
-5. Di mesin lokal tanpa cuML, set `RF_BACKEND=sklearn` agar Random Forest berjalan di CPU. xRFM tetap membutuhkan `torch` dan biasanya GPU.
+Untuk menjalankan ulang pada CPU tanpa GPU, jalankan `export RF_BACKEND=sklearn` sebelum mengeksekusi notebook.
 
 ---
 
 ## 6. Kesimpulan
 
-1. e5 mengubah target dari level absolut menjadi perubahan harian: `r(t+1) = y(t+1) - y(t)`, dengan rekonstruksi `ŷ(t+1) = y(t) + r̂(t+1)`.
-2. Pada test OOD, `last` average mencapai MAE `8,49` (`-10,5%` vs persistence `9,49`); XGBoost `8,51`, RF `8,57`, xRFM `8,58`.
-3. Model absolut nonlinear memburuk tajam karena tidak dapat memprediksi di atas rentang train; representasi `last` memindahkan tugas ekstrapolasi level ke `y(t)`, sehingga model hanya mempelajari deviasi harian.
-4. Keterbatasan utama: val sedikit lebih buruk, minggu transisi belum membaik, dan magnitudo ekstrem belum terpecahkan. Arm final yang dipertahankan adalah `last`.
+1. Mengubah target menjadi perubahan harian `r(t+1) = y(t+1) - y(t)` dengan anchor `y(t)` (`e5 last`) menurunkan MAE OOD *Simple Average* ke **`8,49`** (**`-10,5%`** vs *persistence* `9,49`), mengungguli model `e4` terbaik (`Ridge 9,26`).
+2. Perbaikan muncul karena `y(t)` membawa level sehingga model nonlinear (`XGBoost 8,51`, `RF 8,57`, `xRFM 8,58`) tidak terbentur batas atas latih `278,13 µg/m³` dan kalibrasi pulih (`slope 1,89 → 0,96`).
+3. Segmen ekstrem `≥100 µg/m³` dan minggu `transition` tetap setara *persistence*, menegaskan kebutuhan fitur eksogen untuk memprediksi lonjakan onset karhutla.

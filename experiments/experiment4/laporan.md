@@ -1,6 +1,8 @@
 # Laporan Eksperimen 4 — e4 (+Ctx: City Encoding & Calendar)
 
-Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247` city-days)
+Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247` city-days) & `test` OOD (`4.774` city-days) · Backend: **cuML (GPU)**
+
+*Catatan: metrik utama (§1, §2, §5) berasal dari output notebook cuML (GPU); grafik evaluasi dan importance (§3–§4) berasal dari run artefak tersimpan (`RF 3,24`, `xRFM 3,31`).*
 
 ---
 
@@ -8,28 +10,27 @@ Notebook: `experiments/experiment4/experiment4.ipynb` · Evaluasi: `val` (`4.247
 
 | Model | MAE | RMSE | R² | n |
 |---|---:|---:|---:|---:|
-| XGBoost | **3,21** | **4,93** | **0,912** | 4.247 |
-| Random Forest | 3,24 | 5,02 | 0,909 | 4.247 |
+| Ensemble Avg | **3,19** | **4,90** | **0,914** | 4.247 |
+| Ensemble Blend | 3,20 | 4,91 | 0,913 | 4.247 |
+| Ensemble Stack | 3,20 | 4,92 | 0,913 | 4.247 |
+| XGBoost | 3,21 | 4,94 | 0,912 | 4.247 |
+| Random Forest (cuML) | 3,22 | 5,00 | 0,910 | 4.247 |
+| xRFM | 3,29 | 5,00 | 0,910 | 4.247 |
 | Ridge | 3,29 | 5,04 | 0,909 | 4.247 |
-| xRFM | 3,31 | 5,05 | 0,909 | 4.247 |
 | Persistence | 4,23 | 6,58 | 0,844 | 4.247 |
 
-- Penambahan fitur konteks `e4` (target encoding kota + 7 fitur kalender `t+1`, total **35 fitur**) menurunkan MAE tipis tapi konsisten di keempat model dibanding `e3`: XGBoost `3,24 → 3,21` (`-0,9%`), RF `3,26 → 3,24` (`-0,6%`), Ridge `3,32 → 3,29` (`-0,9%`), xRFM `3,35 → 3,31` (`-1,2%`).
-- Margin atas persistence melebar menjadi **`-21,8%` sampai `-24,1%` MAE** (e3: `-20,8%` sampai `-23,4%`), dengan R² XGBoost menembus **0,912**.
-- **XGBoost** tetap unggul di seluruh metrik keseluruhan (`MAE 3,21` · `RMSE 4,93` · `R² 0,912`), diikuti ketat RF (`3,24`), Ridge (`3,29`), dan xRFM (`3,31`).
-- Pada segmen ekstrem `≥100 µg/m³` (`n=6`), **keempat model mengalahkan persistence** (`11,70` MAE), dengan **xRFM** paling tahan (`9,87` MAE · `13,19` RMSE) diikuti Random Forest (`10,22` MAE · `12,23` RMSE).
-- **Temuan utama e4:** `city_target_enc` memberi kontribusi kecil tapi positif di keempat model, sedangkan seluruh fitur kalender mendekati nol — musiman sudah terserap oleh lag/rolling `e2`–`e3`.
+- Penambahan fitur konteks `e4` (*city target encoding* + 7 fitur kalender `t+1`, total **35 fitur**) menurunkan MAE tipis dan konsisten dibanding `e3`: `XGBoost` `3,25 → 3,21`, `Random Forest` `3,26 → 3,22`, `Ridge` `3,32 → 3,29`, serta `Ensemble Avg` `3,21 → 3,19` (`-24,6%` vs *persistence*, `R² 0,914`).
+- `XGBoost` (`3,21` MAE, `4,94` RMSE, `0,912` R²) tetap menjadi model tunggal terbaik pada kondisi *in-distribution*, diikuti rapat oleh `Random Forest` (`3,22`).
+- Pengaruh tambahan `e4` bertumpu pada `city_target_enc` (*train-only*), sedangkan tujuh fitur kalender memiliki *permutation importance* mendekati nol (`|ΔMAE| ≤ 0,01`).
 
 ---
 
-## 2. Feature Engineering & Snapshot Kode (Siap Copas ke e5)
+## 2. Spesifikasi Fitur dan Hyperparameter e4
 
-`e4` = **27 fitur `e3`** + **1 fitur target encoding kota** (fit hanya dari train, anti-leakage) + **7 fitur kalender pada tanggal target `t+1`** = **35 fitur**.
-
-### Snapshot Cell Feature Engineering (kalender — Section 2, sebelum split)
+`e4` = **27 fitur `e3`** + **1 fitur `city_target_enc`** (*mean* target per kota dihitung hanya pada `train`, *anti-leakage*) + **7 fitur kalender tanggal target `t+1`** = **35 fitur**. Encoding kota dipetakan dari 31 kota pada blok `train` (global mean `19,087`) ke seluruh split dengan `0` nilai hilang; jumlah baris valid tetap `train = 38.161`, `val = 4.247`, dan `test = 4.774`.
 
 ```python
-# implementasi experiment 4a: calendar features pada tanggal target (t+1) — bukan leakage
+# Calendar features pada tanggal target (t+1) — bukan leakage
 _td = df[TARGET_DATE_COL]
 df["cal_day_of_week"] = _td.dt.dayofweek
 df["cal_month"] = _td.dt.month
@@ -38,68 +39,33 @@ df["cal_dow_sin"] = np.sin(2 * np.pi * df["cal_day_of_week"] / 7)
 df["cal_dow_cos"] = np.cos(2 * np.pi * df["cal_day_of_week"] / 7)
 df["cal_month_sin"] = np.sin(2 * np.pi * df["cal_month"] / 12)
 df["cal_month_cos"] = np.cos(2 * np.pi * df["cal_month"] / 12)
-```
 
-### Snapshot Cell Target Encoding (Section 3 — setelah split ditetapkan)
-
-```python
-# implementasi experiment 4b: target encoding kota — fit HANYA dari train (anti-leakage)
-# Jalankan setelah split ditetapkan, sebelum pemisahan train/val/test.
+# Target encoding kota — fit hanya pada blok train (setelah split ditetapkan)
 city_enc = df.loc[df["split"] == "train"].groupby("city", observed=True)[TARGET_NAME].mean()
 global_enc = df.loc[df["split"] == "train", TARGET_NAME].mean()
 df["city_target_enc"] = df["city"].map(city_enc).fillna(global_enc)
-assert df["city_target_enc"].notna().all()
 ```
-
-### Snapshot `FEATURES` (Section 5)
 
 ```python
 FEATURES = [
-    # e1 (11 base features)
-    "pm2_5_mean",
-    "pm2_5_max",
-    "pm10_mean",
-    "carbon_monoxide_mean",
-    "nitrogen_dioxide_mean",
-    "sulphur_dioxide_mean",
-    "ozone_mean",
-    "dust_mean",
-    "uv_index_mean",
-    "latitude",
-    "longitude",
-    # e2 (7 lag & diff features)
-    "pm2_5_lag1",
-    "pm2_5_lag2",
-    "pm2_5_lag3",
-    "pm2_5_lag7",
-    "pm2_5_lag14",
-    "pm2_5_diff1",
-    "pm2_5_diff7",
-    # e3 (6 rolling + 3 hourly night features)
-    "pm2_5_roll3_mean",
-    "pm2_5_roll3_std",
-    "pm2_5_roll7_mean",
-    "pm2_5_roll7_std",
-    "pm2_5_roll14_mean",
-    "pm2_5_roll14_std",
-    "pm2_5_night_mean",
-    "pm2_5_night_max",
-    "pm2_5_h23",
+    # e1 (11 base) + e2 (7 lag/diff) + e3 (9 rolling/night)
+    "pm2_5_mean", "pm2_5_max", "pm10_mean",
+    "carbon_monoxide_mean", "nitrogen_dioxide_mean", "sulphur_dioxide_mean",
+    "ozone_mean", "dust_mean", "uv_index_mean", "latitude", "longitude",
+    "pm2_5_lag1", "pm2_5_lag2", "pm2_5_lag3", "pm2_5_lag7", "pm2_5_lag14",
+    "pm2_5_diff1", "pm2_5_diff7",
+    "pm2_5_roll3_mean", "pm2_5_roll3_std",
+    "pm2_5_roll7_mean", "pm2_5_roll7_std",
+    "pm2_5_roll14_mean", "pm2_5_roll14_std",
+    "pm2_5_night_mean", "pm2_5_night_max", "pm2_5_h23",
     # e4 (1 city target encoding + 7 calendar t+1)
     "city_target_enc",
-    "cal_day_of_week",
-    "cal_month",
-    "cal_day_of_year",
-    "cal_dow_sin",
-    "cal_dow_cos",
-    "cal_month_sin",
-    "cal_month_cos",
+    "cal_day_of_week", "cal_month", "cal_day_of_year",
+    "cal_dow_sin", "cal_dow_cos", "cal_month_sin", "cal_month_cos",
 ]
 ```
 
-*Catatan: `frame` train valid tetap `38.161` baris setelah `dropna` (`434` baris awal lag/rolling dibuang), `val` (`4.247`) dan `test` (`4.774`) punya `0` NaN. Encoding kota dihitung dari 31 kota pada train (global mean `19,087`) dan dipetakan ke semua split tanpa NaN.*
-
-### Parameter Terbaik Optuna (Khusus e4)
+### Parameter Terbaik Optuna (e4)
 
 | Model | Parameter |
 |---|---|
@@ -112,7 +78,8 @@ FEATURES = [
 
 ## 3. Perbandingan Model (RQ1)
 
-![Perbandingan MAE antar model](figures/comparison_mae.png)
+![Perbandingan model validation e4](figures/model_comparison_val.png)
+![Perbandingan model OOD test e4](figures/model_comparison_test.png)
 
 **XGBoost**
 ![Evaluasi XGBoost](figures/eval_xgb.png)
@@ -126,15 +93,15 @@ FEATURES = [
 **xRFM**
 ![Evaluasi xRFM](figures/eval_xrfm.png)
 
-Temuan spesifik pada `e4`:
-- Keempat model **mengalahkan persistence di seluruh 6 bucket** — `<10` (`n=1.378`: `1,55–1,70` vs `1,87`), `10–20` (`n=1.494`: `2,35–2,45` vs `3,20`), `20–30` (`n=566`: `4,28–4,55` vs `5,49`), `30–50` (`n=506`: `5,99–6,42` vs `8,26`), `50–100` (`n=297`: `7,69–8,54` vs `10,95`), hingga `≥100` (`n=6`: `9,87–11,51` vs `11,70`).
-- Error per kota tetap timpang >8×: tertinggi `Yogyakarta 9,05–9,55`, `Jakarta 7,87–8,48`, `Serang 6,56–6,80`, `Bandung 5,91–6,10`; terendah di Indonesia timur (`Ambon 0,93–1,06`, `Sorong 1,07–1,13`, `Jayapura 1,07–1,12`, `Ternate 1,12–1,32`, `Kupang 1,18–1,31`).
+Temuan spesifik pada `e4` (merujuk pada diagnostik `figures/eval_*.png`):
+- Keempat model mengalahkan *persistence* di seluruh 6 *bucket* konsentrasi (`<10` hingga `50–100 µg/m³` pada `n = 1.378` s.d. `n = 297`, serta seluruhnya lebih rendah pada `≥100` dengan `n = 6`).
+- Disparitas error antar kota tetap >8× mengikuti skala polusi lokal: tertinggi di `Yogyakarta 9,05–9,55`, `Jakarta 7,87–8,48`, `Serang 6,56–6,80`, `Bandung 5,91–6,10`; terendah di Indonesia timur (`Ambon 0,93–1,06`, `Sorong 1,07–1,13`, `Jayapura 1,07–1,12`, `Ternate 1,12–1,32`, `Kupang 1,18–1,31`).
 
 ---
 
 ## 4. Kontribusi Fitur e4 (RQ2)
 
-Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
+Permutation importance (`ΔMAE`, µg/m³, `5` repetisi; dari run artefak tersimpan `figures/importance_*.png`):
 
 | Fitur | XGBoost | Random Forest | xRFM | Ridge |
 |---|---:|---:|---:|---:|
@@ -179,10 +146,9 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 ![Importance Ridge](figures/importance_ridge.png)
 ![Importance xRFM](figures/importance_xrfm.png)
 
-- **Sinyal hourly malam tetap pembeda terbesar**: `pm2_5_h23` #1 di keempat model (`4,01` XGB · `1,55` RF · `6,58` xRFM · `7,98` Ridge), diikuti `pm2_5_mean` (XGB `2,92`, RF `1,35`) dan `pm2_5_night_mean` (Ridge `4,44`).
-- **`city_target_enc` — fitur baru e4 — konsisten positif di keempat model** (`0,22` xRFM · `0,15` XGB · `0,11` RF · `0,06` Ridge). Kontribusinya memang kecil dibanding sinyal malam, sejalan dengan penurunan MAE e4 yang tipis (`-0,6%` sampai `-1,2%` vs e3): encoding kota menambahkan level rata-rata per kota yang sebelumnya hanya lewat `latitude`/`longitude`.
-- **Seluruh 7 fitur kalender (`cal_*`) mendekati nol (`|ΔMAE| ≤ 0,01`)** di semua model. Musiman/hari sudah terserap oleh lag `1–14` hari, rolling `3/7/14`, dan sinyal malam dari `e2`–`e3`, sehingga kalender `t+1` tidak menambah informasi baru pada val ini.
-- `pm2_5_diff1`, `pm2_5_diff7`, `dust_mean`, `uv_index_mean` tetap mendekati nol seperti pada `e3`.
+- **`pm2_5_h23`** tetap menjadi prediktor nomor satu di seluruh model (`4,01` XGB · `1,55` RF · `6,58` xRFM · `7,98` Ridge).
+- **`city_target_enc`** berkontribusi positif kecil namun konsisten di keempat model (`0,06–0,22`), menyediakan baseline level per kota melampaui koordinat `latitude`/`longitude`.
+- **Ketujuh fitur kalender (`cal_*`)** memiliki `|ΔMAE| ≤ 0,01` di keempat model; pola temporal harian/mingguan sudah tertangkap oleh *lag* dan *rolling* dari `e2`–`e3`.
 
 ---
 
@@ -190,34 +156,36 @@ Permutation importance (`ΔMAE`, µg/m³, `5` repeat):
 
 | Segmen | XGBoost | Random Forest | Ridge | xRFM | Persistence |
 |---|---:|---:|---:|---:|---:|
-| MAE `<100` (`n=4.241`) | **3,20** | 3,23 | 3,28 | 3,30 | 4,22 |
-| RMSE `<100` (`n=4.241`) | **4,92** | 5,01 | 5,02 | 5,02 | 6,57 |
-| MAE `≥100` (`n=6`) | 11,31 | 10,22 | 11,51 | **9,87** | 11,70 |
-| RMSE `≥100` (`n=6`) | 12,66 | **12,23** | 13,07 | 13,19 | 14,86 |
+| MAE `<100` (`n=4.241`) | **3,20** | 3,21 | 3,28 | 3,28 | 4,22 |
+| RMSE `<100` (`n=4.241`) | **4,92** | 4,98 | 5,02 | 4,99 | 6,57 |
+| MAE `≥100` (`n=6`) | 11,65 | 10,50 | 11,51 | **8,98** | 11,70 |
+| RMSE `≥100` (`n=6`) | 13,08 | 12,75 | 13,07 | **10,66** | 14,86 |
 
 ---
 
-## 6. Kesimpulan e4
+## 6. OOD Karhutla (`test`, `n = 4.774`)
 
-1. Penambahan fitur konteks `e4` (target encoding kota + kalender `t+1`, total `35` fitur) menurunkan MAE tipis tapi konsisten dari `3,24–3,35` (`e3`) menjadi **`3,21–3,31`** (margin **`-21,8%` sampai `-24,1%`** atas persistence; R² XGBoost `0,912`).
-2. **`city_target_enc` adalah satu-satunya tambahan e4 yang bekerja** (positif di keempat model), sedangkan **fitur kalender `t+1` tidak berkontribusi** — sinyal musiman sudah tertangkap lag/rolling; karenanya gains e4 memang kecil.
-3. **XGBoost** tetap model terbaik (`MAE 3,21` · `RMSE 4,93` · `R² 0,912`), sedangkan **xRFM** tetap paling tangguh pada segmen ekstrem `≥100 µg/m³` (`MAE 9,87`), dengan **Random Forest** RMSE ekstrem terbaik (`12,23`).
-4. Seluruh artefak terlatih tersimpan di `experiments/experiment4/model/` (`best_xgb_model_e4.pkl`, `best_ridge_model_e4.pkl`, `best_xrfm_model_e4.pkl`, dan `best_rf_model_e4.pkl` ~335 MB yang sudah masuk `.gitignore`), figure di `experiments/experiment4/figures/`.
+Evaluasi terpusat pada blok *OOD test* (`2026-06-15`–`2026-11-15`) dari `experiments/OOD/ood_benchmark.ipynb` (MAE, µg/m³):
+
+| Model | e1 | e2 | e3 | e4 |
+|---|---:|---:|---:|---:|
+| Persistence | 9,49 | 9,49 | 9,49 | 9,49 |
+| **Ridge** | **9,30** | **9,17** | **9,24** | **9,26** |
+| Random Forest | 13,42 | 12,93 | 12,22 | 12,18 |
+| XGBoost | 13,10 | 12,75 | 12,13 | 12,13 |
+| xRFM | 15,33 | 14,80 | 14,19 | 14,62 |
+| Ensemble Avg | 12,14 | 11,67 | 11,61 | 11,70 |
+| Ensemble Blend | 11,91 | 10,71 | 10,75 | 10,88 |
+| Ensemble Stack | 11,16 | 9,92 | 10,63 | 10,76 |
+
+- **`Ridge` menjadi satu-satunya model `e1`–`e4` yang mengalahkan *persistence*** pada blok OOD (`9,17–9,30` vs `9,49`), sedangkan seluruh model nonlinear kolaps (`12,13–15,33`) karena prediksi tertahan di bawah maksimum target latih (`278,13 µg/m³`).
+- **OOF *ensemble* tidak memperbaiki *drift*** karena bobotnya dipelajari pada data *in-distribution* yang mengandalkan model nonlinear. Temuan inilah yang menjadi landasan perancangan eksperimen representasi residual `e5`.
 
 ---
 
-## 7. OOD Karhutla (test)
+## 7. Kesimpulan dan Artefak
 
-| model | e2 | e3 | e4 |
-|---|---:|---:|---:|
-| persistence | 9,49 | 9,49 | 9,49 |
-| ridge | 9,17 | 9,24 | 9,26 |
-| rf | 12,93 | 12,22 | 12,18 |
-| xgb | 12,75 | 12,13 | 12,13 |
-| xrfm | 14,80 | 14,19 | 14,62 |
-| ens avg | 11,67 | 11,61 | 11,70 |
-| ens blend | 10,71 | 10,75 | 10,88 |
-| ens stack | 9,92 | 10,63 | 10,76 |
-
-- **Ridge satu-satunya yang mengalahkan persistence** (`9,26` vs `9,49`, `-2,4%`); model nonlinear jatuh (`12,13–14,62`).
-- **Ensemble tidak memperbaiki drift**: semua varian di atas persistence dan Ridge (`10,76–11,70`).
+1. `e4` mencapai performa *in-distribution* terbaik sepanjang eksperimen (`Ensemble Avg`: MAE **`3,19`**, RMSE `4,90`, `R² 0,914`, `-24,6%` vs *persistence*; model tunggal terbaik `XGBoost` `3,21`).
+2. `city_target_enc` menjadi satu-satunya tambahan `e4` yang berkontribusi positif konsisten, sementara fitur kalender `t+1` tidak memberi nilai tambah terukur.
+3. Pada OOD karhutla, seluruh model nonlinear absolut `e1`–`e4` gagal mengekstrapolasi; hanya `Ridge` (`9,26`) yang tipis mengungguli *persistence* (`9,49`).
+4. Artefak tersimpan di `experiments/experiment4/model/` (`best_rf_model_e4.pkl` ~321 MB berada di `.gitignore`) dan visualisasi di `experiments/experiment4/figures/`.

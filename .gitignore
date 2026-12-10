@@ -229,9 +229,6 @@ notes/
 
 AGENTS.md
 
-# local-only report draft (not requested for this branch)
-LAPORAN_AKHIR.md
-
 # Large model binary (>100 MB GitHub limit)
 experiments/experiment1/model/best_rf_model_e1.pkl
 experiments/experiment2/model/best_rf_model_e2.pkl
@@ -242,6 +239,8 @@ experiments/experiment4/model/best_rf_model_e4.pkl
 experiments/experiment5/model/*.pkl
 # e5 prediction dump (35 MB; regenerate with the notebook)
 experiments/experiment5/metrics/e5_predictions.csv
+# e6 prediction dump (55 MB; regenerate with the notebook)
+experiments/experiment6/metrics/e6_predictions.csv
 
 # local scratch helpers (AGENTS.md)
 scripts/tmp/

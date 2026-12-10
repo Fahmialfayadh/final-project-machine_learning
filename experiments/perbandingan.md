@@ -1,36 +1,29 @@
-# Perbandingan Lintas Eksperimen — e1–e5
+# Perbandingan Lintas Eksperimen — e1–e6
 
-Ringkasan angka **validation 2026** (`n=4.247` city-days) dan **OOD karhutla**
-(`n=4.774` city-days) untuk membandingkan model dan tahap fitur. Detail per
-eksperimen ada di `experiment<k>/laporan.md`.
+Ringkasan metrik **validation 2026** (`n=4.247` city-days) dan **OOD karhutla** (`n=4.774` city-days). Detail per tahap tersedia di `experiment<k>/laporan.md`.
 
-e5 bukan tahap fitur berikutnya, melainkan eksperimen representasi: targetnya
-perubahan `y(t+1) - y(t)`, bukan level absolut. Angka val e5 karena itu tidak
-sepenuhnya *apples-to-apples* dengan e1–e4. Kolom `e5 last*` tetap
-disandingkan di tabel 2–7; tanda bintang menandai target yang berbeda.
-Pembahasan mekanisme ada di bagian 8.
+`e5` mengganti target latih menjadi perubahan `y(t+1) - y(t)` lalu merekonstruksi prediksi ke `µg/m³` menggunakan hyperparameter `e4` tanpa tuning ulang; `e6` melakukan studi ablasi fitur di atas `e5 last`.
 
 ---
 
 ## 1. Snapshot
 
-| Eksperimen | Fitur | Model tunggal terbaik | MAE | Ensemble terbaik | MAE | Status |
+| Eksperimen | Fitur | Model tunggal terbaik (val) | MAE | Ensemble terbaik (val) | MAE | Status |
 |---|---|---:|---:|---|---:|---|
 | e1 | 11 (base) | Random Forest | 3,84 | Avg | **3,83** | lengkap |
 | e2 | 18 (+lag) | Random Forest | 3,78 | Avg | **3,75** | lengkap |
-| e3 | 27 (+temp) | XGBoost | 3,25 | Avg | **3,21** | ringkasan baru |
+| e3 | 27 (+temp) | XGBoost | 3,25 | Avg | **3,21** | lengkap |
 | e4 | 35 (+ctx) | XGBoost | 3,21 | Avg | **3,19** | lengkap |
-| e5 | 34 (anchored) | XGBoost | 3,29 | Avg | 3,31 | representasi residual |
-
-Baris e5 memakai target dan fitur yang berbeda; angka val-nya tidak
-apples-to-apples dengan e1–e4. Keunggulan e5 baru terlihat di OOD (§7).
+| e5 (`last`) | 34 (anchored) | XGBoost | 3,29 | Avg | 3,31 | OOD `8,49` |
+| e6 (`dedup` / `pruned_val_005`) | 32 / 18 (ablasi) | XGBoost (`pruned_val_010`) | 3,27 | Avg | 3,30 / 3,29 | OOD `8,50` / `8,51` |
 
 Bacaan cepat:
 
 - Lompatan terbesar terjadi di **e2 → e3** (fitur rolling + hourly malam): MAE terbaik `3,78 → 3,25`.
 - **e3 → e4** hanya perbaikan tipis (target encoding + kalender): `3,25 → 3,21`.
 - **Ensemble Avg** konsisten terbaik di e1–e4.
-- **e5 bukan lanjutan fitur.** Val sedikit lebih buruk (`3,29–3,38` vs `abs` `3,20–3,31`), tetapi OOD turun ke `8,49` vs persistence `9,49`. e5 `last` mengisi kolom terakhir tabel 2–7.
+- **e5 `last`** sedikit lebih tinggi di `val` (`3,31` vs `e4 3,19`) karena anchor `y(t)` menambah varians jangka pendek pada kondisi stasioner dan memakai hyperparameter `e4` beku, tetapi OOD turun ke **`8,49`** (vs persistence `9,49`).
+- **e6** mengonfirmasi penghapusan duplikat `diff1`/`diff7` (`dedup`, `32` fitur) mempertahankan akurasi OOD terbaik (`8,496`), sementara `pruned_val_005` (`18` fitur) memangkas `47%` fitur tanpa degradasi OOD signifikan.
 
 ---
 
@@ -64,8 +57,7 @@ Bacaan cepat:
 | xRFM | 0,868 | 0,877 | 0,909 | 0,910 | 0,900 |
 | Persistence | 0,844 | 0,844 | 0,844 | 0,844 | 0,844 |
 
-`*` `e5 last` = arm final target perubahan; angka val tidak sepenuhnya
-*apples-to-apples*. Keunggulan e5 di OOD (§7).
+`*` `e5 last` = target perubahan harian dengan hyperparameter `e4` tanpa tuning ulang. Keunggulan `e5` muncul di OOD (§7).
 
 ---
 
@@ -124,8 +116,7 @@ e5 hanya memakai simple average; blend dan stack tidak dihitung.
 
 ### 7.1 e5 vs e1–e4 — sisi langsung
 
-Diurutkan berdasarkan OOD MAE. Kolom val e5 memakai target perubahan, jadi
-bukan perbandingan mutlak; yang menunjukkan keunggulan adalah OOD.
+Diurutkan berdasarkan OOD MAE.
 
 | Arm | Val MAE | OOD MAE | OOD skill vs persistence |
 |---|---:|---:|---:|
@@ -171,14 +162,11 @@ Distribusi target OOD: mean `40,56`, median `22,36`, p95 `100,54`, max `1.228,37
 - Tetapi **skill terhadap persistence tipis**: persistence `9,49`, Ridge e1–e4
   hanya `2,0%–3,4%` lebih baik. Model hampir tidak menambah informasi dibanding
   "nilai kemarin".
-- **RMSE jauh di atas MAE** (Ridge e1–e4 `28,30`/`27,74`/`33,56`/`33,91` pada run
-  lokal) → error didominasi lonjakan ekstrem, bukan error harian biasa.
+- **RMSE jauh di atas MAE** (Ridge e1–e4 `28,30`/`27,74`/`33,56`/`33,91`; model nonlinear absolut `60,53–75,96`) → error didominasi lonjakan ekstrem, bukan error harian biasa.
 - **R² Ridge e1/e2 `0,865`/`0,871` di atas persistence `0,856`**, tetapi e3/e4
-  `0,811`/`0,807` justru di bawahnya (run lokal) — error kuadratik di ekor lebih
+  `0,811`/`0,807` justru di bawahnya — error kuadratik di ekor lebih
   buruk.
-- Segmen `≥100` adalah masalah utama: persistence MAE `66,21`; RMSE model
-  nonlinear di run OOD sebelumnya `60–75`, menunjukkan ekstrapolasi ekstrem
-  masih buruk.
+- Segmen `≥100` adalah masalah utama: persistence MAE `66,21` (RMSE `120,18`), sementara model absolut nonlinear masih kolaps pada ekor ekstrem.
 
 e5 `last` menurunkan MAE agregat ke `8,49` (skill `10,5%` vs persistence),
 tetapi segmen `≥100` tetap setara persistence (`66,19`). Peningkatan agregat
@@ -218,28 +206,38 @@ kota pada train. Hyperparameter e4 dibekukan; tidak ada tuning ulang.
 - **OOD:** `last` average `8,49`, lebih baik `1,00` (`-10,5%`) dari persistence
   dan `0,77` dari e4 terbaik (Ridge `9,26`). XGBoost `8,51`, RF `8,57`,
   xRFM `8,58`; Ridge `last` tidak membaik (`9,50`).
-- **Bootstrap:** `last` average − persistence `−1,00` [`−1,21`; `−0,79`];
-  `last` average − `abs` `−3,05` [`−4,92`; `−0,80`]. Ridge tidak signifikan.
+- **Bootstrap:** `last` average − persistence `−1,001` [`−1,250`; `−0,739`];
+  `last` average − `abs` `−3,054` [`−5,827`; `−0,666`]. Ridge tidak signifikan.
 - **Mekanisme:** bias `abs` RF `+7,92` vs `last` `+1,26`; slope `1,89` vs
   `0,96`; prediksi RF di atas target maksimum train `0%` vs `1,1%`. Gain
   berasal dari segmen ekstrem dan periode `established` (MAE `20,75 → 13,26`);
   `transition` hampir tetap (`12,55 → 12,31`), dan segmen `≥100` setara
   persistence (`66,19` vs `66,21`).
-- **Atribusi:** transformasi target adalah mekanisme utama. Arm `med14_tgt`
-  (target residual, fitur absolut) mencapai `9,94`/`9,87` (RF/XGB);
-  `med14_feat` (target absolut, fitur anchored) justru `15,70`/`15,07`.
-- Arm final yang dipertahankan adalah `last`. Detail:
-  `experiments/experiment5/laporan.md`.
+- Detail: `experiments/experiment5/laporan.md`.
 
 ---
 
-## 9. Catatan
+## 9. e6 — Studi Ablasi Fitur (`e5 last`)
 
-- **Sumber angka**: e1 dari output notebook e1; e2 dari run cuML; e3 dari ringkasan run terbaru (backend tidak tercatat); e4 dari run cuML terbaru. Perbandingan antar eksperimen tidak sepenuhnya *apples-to-apples*.
-- **e1 dijalankan ulang** dengan definisi 11 fitur yang menyertakan `pm2_5_mean`; angka e1 di laporan ini berasal dari run tersebut.
-- Angka bisa bergeser walau `random_state=42` karena hyperparameter Optuna, backend, versi library, dan urutan reduksi float paralel dapat berbeda.
-- **OOD**: e2 Random Forest di tabel OOD `12,93`, berbeda dari branch `e2-ood` (`12,49`) karena versi scikit-learn dan model RF yang tersimpan berbeda.
-- **e1** model dan ensemble sudah tersedia (`ensemble_e1.pkl`).
-- **e4** ensemble sudah tersedia (`ensemble_e4.pkl`); `best_rf_model_e4.pkl` ~335 MB tetap di-`.gitignore`.
-- **e5** memakai hyperparameter e4 yang dibekukan; sumber angka `experiments/experiment5/metrics/e5_metrics.csv`. Kolom `e5 last*` di tabel 2–7 memakai target perubahan, jadi angka val bukan peringkat mutlak. Model `last_*.pkl` tidak di-commit (gitignored); OOD benchmark memuat kolom `e5 last` jika model tersedia.
-- Detail segmen `≥100 µg/m³`, permutation importance, dan parameter Optuna tetap ada di laporan masing-masing eksperimen.
+`e6` mengevaluasi 11 arm ablasi berbasis `e5 last` pada split `val` (`4.247`) dan `OOD test` (`4.774`):
+
+| Arm | Fitur Aktif | Val `Avg` MAE | OOD `Avg` MAE | ΔMAE OOD vs `full_e5` [95% CI] |
+|---|---:|---:|---:|---|
+| `full_e5` (kontrol) | 34 | 3,306 | 8,501 | — |
+| `dedup` (−`diff1`, `diff7`) | 32 | 3,304 | **8,496** | −0,005 [−0,016; +0,006] |
+| `no_calendar` | 25 | 3,302 | 8,504 | +0,003 [−0,021; +0,029] |
+| `no_night` (`21:00–23:00`) | 29 | 3,804 | 8,952 | **+0,451 [+0,192; +0,733]** |
+| `pruned_val_005` | 18 | 3,288 | 8,510 | +0,008 [−0,045; +0,074] |
+| `pruned_val_010` | 13 | **3,274** | 8,523 | +0,022 [−0,078; +0,129] |
+
+- Fitur malam (`21:00–23:00`) adalah blok non-redundan terkuat.
+- `dedup` (`32` fitur) paling aman untuk OOD, sedangkan `pruned_val_005` (`18` fitur) menjadi kompromi terbaik efisiensi fitur tanpa degradasi OOD signifikan.
+- Detail lengkap: `experiments/experiment6/laporan.md`.
+
+---
+
+## 10. Catatan
+
+- **Sumber angka**: `e1`–`e4` pada `val` memakai output notebook `cuML` GPU (`experiment1..4.ipynb`); `OOD` memakai `ood_benchmark.ipynb`; `e5` dan `e6` memakai CSV di `experiments/experiment{5,6}/metrics/`.
+- **Selisih figur evaluasi**: evaluasi ulang dari artefak `.pkl` pada `experiments/progress_figures/metrics.csv` berbeda tipis (`±0,01–0,06` pada `e3`/`e4` `xRFM`) akibat perbedaan serialisasi antar-run.
+- **Artefak besar**: model `.pkl` berukuran `>100 MB` (termasuk `best_rf_model_e4.pkl`) masuk `.gitignore` sehingga tidak tersimpan di remote Git.
