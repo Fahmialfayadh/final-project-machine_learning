@@ -8,10 +8,11 @@ Prediksi rata-rata PM2.5 harian satu hari ke depan (`t+1`) pada 31 kota di Indon
 
 Target regresi didefinisikan per kota $c$ pada hari prediksi $t$ untuk nilai keesokan harinya:
 
+```math
 $$
 y(c, t+1) = \text{pm2\_5\_mean}(c, t+1)
 $$
-
+```
 Berdasarkan audit eksploratif pada dataset harian (`N = 48.515` *city-days*, Agu 2022 – Nov 2026; [air_quality_eda.ipynb](air_quality_eda.ipynb)), pemodelan menghadapi tiga tantangan struktural utama:
 
 1. **Right-skewness ekstrem:** skewness `16,54` (`mean 21,28`, `median 13,57`, `P95 63,24 µg/m³`), dengan `44,3%` *city-days* melampaui ambang harian WHO (`15 µg/m³`) dan `0,88%` (`428` baris) berada pada segmen ekstrem `≥100 µg/m³`.
