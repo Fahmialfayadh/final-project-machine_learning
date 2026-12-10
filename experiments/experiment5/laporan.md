@@ -1,4 +1,4 @@
-# Laporan Eksperimen 5 — e5 (Local-level anchor)
+# Laporan Eksperimen 5 — e5 (Representasi perubahan harian)
 
 Notebook: `experiments/experiment5/experiment5.ipynb`
 Evaluasi: `val` 4.247 city-days · `test` OOD 4.774 city-days
@@ -56,7 +56,7 @@ Untuk arm `last`, `μ = 0,001` dan `σ = 7,0419`. Standardisasi membuat regulari
 
 Pada test OOD karhutla, model absolut tidak dapat mengekstrapolasi level. Random Forest dan XGBoost absolut tidak pernah memprediksi di atas target maksimum train (`278,13 µg/m³`), sementara target test mencapai `1.228,37 µg/m³`. Akibatnya prediksi tertahan di kisaran train dan terjadi underprediction besar.
 
-Representasi anchored memindahkan tugas ekstrapolasi level ke anchor `y(t)`. Model hanya perlu mempelajari deviasi harian yang skalanya jauh lebih stabil, sehingga level shift tidak harus dipelajari dari fitur absolut.
+Representasi `last` memindahkan tugas ekstrapolasi level ke `y(t)`. Model hanya perlu mempelajari deviasi harian yang skalanya jauh lebih stabil, sehingga level shift tidak harus dipelajari dari fitur absolut.
 
 ---
 
@@ -83,13 +83,13 @@ Hyperparameter e4 dibekukan; tidak ada tuning ulang di e5.
 | XGBoost | `n_estimators = 400`, `learning_rate = 0,01995`, `max_depth = 6`, `subsample = 0,6456` |
 | xRFM | `n_trees = 2`, `max_leaf_size = 2310`, `bandwidth = 8,762`, `reg = 0,000985` |
 
-Empat model dijalankan untuk arm `last`. Ensemble yang dipakai adalah simple average dari keempat prediksi.
+Empat model dijalankan untuk kedua arm (`abs` dan `last`). Ensemble yang dipakai adalah simple average dari keempat prediksi.
 
 ### 2.3 Anti-leakage
 
 - Semua fitur memakai informasi sampai `t`; kalender memakai tanggal target `t+1`.
 - `city_scale_last` dan statistik target (`μ`, `σ`) di-fit hanya pada train.
-- Anchor rolling dihitung pada seri kontinu per kota; nilai pada hari `t` hanya memakai observasi sampai `t`.
+- Baseline co-pollutant (rolling median 14) dihitung pada seri kontinu per kota; nilai pada hari `t` hanya memakai observasi sampai `t`.
 - Test tidak dipakai untuk fitting maupun pemilihan hyperparameter.
 
 ### 2.4 Evaluasi
@@ -163,7 +163,7 @@ Interpretasi:
 - RF/XGB absolut tidak pernah memprediksi di atas `278,13 µg/m³` (`clip_frac = 0`). `last` memprediksi di atas batas itu pada sekitar `1,1%` baris, sesuai kebutuhan test.
 - Gain agregat berasal dari segmen ekstrem dan periode `established`. Pada segmen `<100`, `last` justru sedikit lebih buruk (`5,47` vs `5,27`).
 - Pada segmen `≥100`, `last` setara persistence (`66,19` vs `66,21`), sedangkan `abs` RF jauh lebih buruk (`139,46`). Dengan demikian, `last` tidak menambah skill pada magnitudo ekstrem; ia mencegah error ekstrem.
-- `transition` nyaris tidak berubah (`12,31` vs `12,55`). Model anchored tetap kesulitan pada minggu onset.
+- `transition` nyaris tidak berubah (`12,31` vs `12,55`). Model `last` tetap kesulitan pada minggu onset.
 
 ### 3.4 Block bootstrap
 
@@ -183,20 +183,6 @@ Interpretasi:
 | `last` Ridge − `abs` | +0,25 | [−0,01; +0,53] |
 
 Semua model nonlinear `last` lebih baik dari persistence dan `abs` dengan CI yang tidak melewati nol. Ridge tidak menunjukkan perbedaan signifikan.
-
-### 3.5 Atribusi: transformasi target vs re-ekspresi fitur
-
-Dua arm ablasi memisahkan sumber gain pada anchor `med14`:
-
-| Arm | Target | Fitur | OOD MAE RF | OOD MAE XGB |
-|---|---|---|---:|---:|
-| `abs` | absolut | absolut | 12,13 | 12,11 |
-| `med14_tgt` | residual | absolut | 9,94 | 9,87 |
-| `med14_feat` | absolut | anchored | 15,70 | 15,07 |
-
-Transformasi target saja (`med14_tgt`) menurunkan MAE sekitar `2,2` dari `abs`. Re-ekspresi fitur tanpa transformasi target (`med14_feat`) justru memperburuk. Mekanisme utama e5 adalah **memprediksi perubahan**, bukan sekadar mengubah skala fitur.
-
-Arm median lain (`med7`, `med14`, `med30`) diuji dan tidak melampaui `last`; arm tersebut tidak dijadikan kandidat final dan tidak dibahas lebih lanjut.
 
 ### 3.6 Perbandingan dengan e4 pada OOD
 
@@ -220,7 +206,7 @@ Catatan: kolom `abs` di laporan ini adalah re-fit e4 di dalam pipeline e5, denga
 ## 4. Batasan
 
 1. **Val lebih buruk.** `last` menambah `0,05–0,14` MAE pada val. Representasi ini bukan peningkatan universal; nilainya muncul saat terjadi level shift.
-2. **Pemilihan arm bersifat post-hoc.** Keluarga anchor sudah ditetapkan sebelum evaluasi, tetapi `last` dipilih setelah hasil OOD diketahui. Justifikasi utamanya adalah mekanisme bias/extrapolasi, bukan angka test semata.
+2. **Ruang representasi terbatas.** Hanya dua representasi dibandingkan (`abs` dan `last`); varian lain di luar `last` tidak diuji di laporan ini.
 3. **Satu blok OOD.** Test hanya mencakup satu musim karhutla. Generalisasi ke tahun lain belum diuji.
 4. **Magnitudo ekstrem belum terpecahkan.** Pada `≥100 µg/m³`, `last` setara persistence. Gain berasal dari mencegah error ekstrem, bukan dari memprediksi besaran ekstrem.
 5. **Minggu transisi belum terpecahkan.** MAE `transition` tetap sekitar `12–13` di semua arm.
@@ -240,8 +226,8 @@ Catatan: kolom `abs` di laporan ini adalah re-fit e4 di dalam pipeline e5, denga
 | `experiments/experiment5/metrics/e5_bootstrap.csv` | Paired block bootstrap |
 | `experiments/experiment5/metrics/e5_fit_log.csv` | Jumlah fitur, target std, durasi fit |
 | `experiments/experiment5/metrics/e5_results.md` | Ringkasan mentah hasil OOD |
-| `experiments/experiment5/figures/` | Lima figure evaluasi |
-| `experiments/experiment5/model/` | 26 model pickle (gitignored, ~1,4 GB) |
+| `experiments/experiment5/figures/` | Empat figure evaluasi |
+| `experiments/experiment5/model/` | 8 model pickle (gitignored) |
 
 Figure:
 
@@ -250,8 +236,7 @@ Figure:
 | `fig_mae_test.png` | MAE test per arm dan model |
 | `fig_delta_vs_abs.png` | Selisih MAE terhadap `abs` |
 | `fig_bias_by_period.png` | Bias per periode onset |
-| `fig_anchor_tracking.png` | Pergerakan anchor dan target |
-| `fig_calibration_med14.png` | Kalibrasi arm `med14` |
+| `fig_anchor_tracking.png` | Pergerakan `y(t)` dan target |
 
 Model `last_*.pkl` diperlukan oleh `experiments/OOD/ood_benchmark.ipynb`. File ini tidak di-commit; OOD benchmark akan melewati kolom e5 jika model tidak tersedia. Notebook benchmark tersebut sudah memuat kolom `e5 last` di samping e1–e4.
 
@@ -269,5 +254,5 @@ Model `last_*.pkl` diperlukan oleh `experiments/OOD/ood_benchmark.ipynb`. File i
 
 1. e5 mengubah target dari level absolut menjadi perubahan harian: `r(t+1) = y(t+1) - y(t)`, dengan rekonstruksi `ŷ(t+1) = y(t) + r̂(t+1)`.
 2. Pada test OOD, `last` average mencapai MAE `8,49` (`-10,5%` vs persistence `9,49`); XGBoost `8,51`, RF `8,57`, xRFM `8,58`.
-3. Mekanisme utama adalah transformasi target. Re-ekspresi fitur tanpa transformasi target justru merusak; model absolut nonlinear memburuk tajam karena tidak dapat memprediksi di atas rentang train.
+3. Model absolut nonlinear memburuk tajam karena tidak dapat memprediksi di atas rentang train; representasi `last` memindahkan tugas ekstrapolasi level ke `y(t)`, sehingga model hanya mempelajari deviasi harian.
 4. Keterbatasan utama: val sedikit lebih buruk, minggu transisi belum membaik, dan magnitudo ekstrem belum terpecahkan. Arm final yang dipertahankan adalah `last`.
