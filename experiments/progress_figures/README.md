@@ -11,6 +11,32 @@ Angka pada tabel dan chart dihitung ulang dari prediksi. Perbedaan pembulatan ke
 terhadap `experiments/perbandingan.md` dapat muncul, misalnya `e4` Avg `3,1955`
 tampil sebagai `3,20` dan `e3` Avg `3,223` tampil sebagai `3,22`.
 
+## Ringkasan per metrik (slide)
+
+Tiga matrix table 16:9, satu per metrik, untuk slide: `summary_mae.png`,
+`summary_rmse.png`, `summary_r2.png`.
+
+| Metrik | Gambar | Nilai e4 (Ensemble Avg) | Delta vs persistence |
+|---|---|---:|---:|
+| MAE | [buka](summary_mae.png) | 3,19 | −24,6% |
+| RMSE | [buka](summary_rmse.png) | 4,90 | −25,5% |
+| R² | [buka](summary_r2.png) | 0,914 | +0,070 |
+
+Baris = 8 konfigurasi pada tabel perbandingan (empat model tunggal, tiga ensemble,
+persistence), kolom = tahap fitur `e1`–`e4`. Sel berisi angka; nilai terbaik per kolom
+ditebalkan.
+
+Warna dinormalisasi **per kolom**: tiap eksperimen punya skala sendiri, sehingga
+perbedaan 0,01 antar model tetap terbaca. Arah warna **gelap = terbaik**. Baris
+`Persistence` konstan di semua tahap, jadi digambar netral dan tidak ikut skala.
+
+Sumber angka: `experiments/perbandingan.md` §2–§5 (validation 2026), bukan hitungan
+ulang `metrics.csv`. Selisih ≤0,01 terhadap tabel Validation di bawah karena
+pembulatan, misalnya `e3` XGBoost `3,25` di sini vs `3,24` di `metrics.csv`.
+
+Skrip pembuatnya (`make_summary_metrics_figure.py`) sengaja di-`.gitignore`; yang
+di-commit hanya PNG hasilnya.
+
 ## Data split and training-range ceiling
 
 ![Data split and training-range ceiling](extrapolation_train_max.png)

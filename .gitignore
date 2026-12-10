@@ -255,6 +255,9 @@ Thumbs.db
 *.orig
 *.tmp
 
+# one-off figure generators stay local; the rendered PNG is the artifact
+experiments/progress_figures/make_*.py
+
 # superseded draft chart; final version is extrapolation_train_max.png
 experiments/progress_figures/data_split_train_ood_range.png
 experiments/progress_figures/data_split_train_ood_range.csv
