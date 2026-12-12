@@ -163,7 +163,8 @@ Semua CI `log_full` melewati nol: **tidak ada bukti perbaikan maupun degradasi O
 | `experiments/experiment7/metrics/e7_predictions.csv` | Prediksi `val` dan `test` per model |
 | `experiments/experiment7/metrics/e7_fit_log.csv` | Konfigurasi fit dan waktu latih |
 | `experiments/experiment7/metrics/e7_results.md` | Ringkasan hasil OOD |
-| `experiments/experiment7/figures/e7_model_comparison_test.png` | Grafik MAE OOD per arm dan model |
+| `experiments/experiment7/figures/e7_model_comparison_test.png` | Grafik MAE/RMSE/R² OOD per arm dan model |
+| `experiments/experiment7/figures/e7_ood_actual_vs_pred.png` | Garis actual vs prediksi harian 31 kota (OOD test) |
 | `experiments/experiment7/model/` | `12` model tersimpan (`.pkl`, gitignored) |
 
 Untuk run ulang di Colab: `pip install optuna "xrfm[cuda12]"` lalu jalankan notebook dari atas. Tanpa GPU, set `RF_BACKEND=sklearn`.
