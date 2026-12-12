@@ -1,8 +1,8 @@
-# Perbandingan Lintas Eksperimen — e1–e6
+# Perbandingan Lintas Eksperimen — e1–e7
 
 Ringkasan metrik **validation 2026** (`n=4.247` city-days) dan **OOD karhutla** (`n=4.774` city-days). Detail per tahap tersedia di `experiment<k>/laporan.md`.
 
-`e5` mengganti target latih menjadi perubahan `y(t+1) - y(t)` lalu merekonstruksi prediksi ke `µg/m³` menggunakan hyperparameter `e4` tanpa tuning ulang; `e6` melakukan studi ablasi fitur di atas `e5 last`.
+`e5` mengganti target latih menjadi perubahan `y(t+1) - y(t)` lalu merekonstruksi prediksi ke `µg/m³` menggunakan hyperparameter `e4` tanpa tuning ulang; `e6` melakukan studi ablasi fitur di atas `e5 last`; `e7` menguji target log-anchored (`log_tgt`, `log_full`) terhadap kontrol `e5_last`.
 
 ---
 
@@ -16,6 +16,7 @@ Ringkasan metrik **validation 2026** (`n=4.247` city-days) dan **OOD karhutla** 
 | e4 | 35 (+ctx) | XGBoost | 3,21 | Avg | **3,19** | lengkap |
 | e5 (`last`) | 34 (anchored) | XGBoost | 3,29 | Avg | 3,31 | OOD `8,49` |
 | e6 (`dedup` / `pruned_val_005`) | 32 / 18 (ablasi) | XGBoost (`pruned_val_010`) | 3,27 | Avg | 3,30 / 3,29 | OOD `8,50` / `8,51` |
+| e7 (`e5_last` / `log_tgt` / `log_full`) | 34 / 34 / 34 | XGBoost (`log_full`) | **3,25** | Avg (`log_full`) | **3,27** | OOD `8,50` / `8,71` |
 
 Bacaan cepat:
 
@@ -24,6 +25,7 @@ Bacaan cepat:
 - **Ensemble Avg** konsisten terbaik di e1–e4.
 - **e5 `last`** sedikit lebih tinggi di `val` (`3,31` vs `e4 3,19`) karena anchor `y(t)` menambah varians jangka pendek pada kondisi stasioner dan memakai hyperparameter `e4` beku, tetapi OOD turun ke **`8,49`** (vs persistence `9,49`).
 - **e6** mengonfirmasi penghapusan duplikat `diff1`/`diff7` (`dedup`, `32` fitur) mempertahankan akurasi OOD terbaik (`8,496`), sementara `pruned_val_005` (`18` fitur) memangkas `47%` fitur tanpa degradasi OOD signifikan.
+- **e7** menunjukkan target log-anchored tidak memperbaiki OOD: `log_full` unggul tipis di `val` (`3,27` vs `3,31`) tetapi kalah di OOD (`8,71` vs `8,50`; `avg_nonlinear` `8,66`), dan `log_tgt` paling buruk (`avg_nonlinear 9,07`). Log menstabilkan varians target (rasio OOD `1,008` vs `4,16` aditif) tetapi tidak memperbaiki conditional mean.
 
 ---
 
@@ -236,8 +238,29 @@ kota pada train. Hyperparameter e4 dibekukan; tidak ada tuning ulang.
 
 ---
 
-## 10. Catatan
+## 10. e7 — Representasi Log-Anchored
 
-- **Sumber angka**: `e1`–`e4` pada `val` memakai output notebook `cuML` GPU (`experiment1..4.ipynb`); `OOD` memakai `ood_benchmark.ipynb`; `e5` dan `e6` memakai CSV di `experiments/experiment{5,6}/metrics/`.
+`e7` membandingkan kontrol `e5_last` dengan `log_tgt` (target log, fitur aditif) dan `log_full` (target log + fitur log-anchored). Hyperparameter `e4` dibekukan; `test` OOD `4.774` baris.
+
+| Model | e5_last val | log_full val | e5_last OOD | log_full OOD |
+|---|---:|---:|---:|---:|
+| Ridge | 3,38 | 3,32 | 9,50 | 9,36 |
+| Random Forest | 3,36 | 3,32 | 8,57 | 8,66 |
+| XGBoost | 3,29 | **3,25** | 8,51 | 8,69 |
+| xRFM | 3,36 | 3,32 | 8,62 | 8,84 |
+| Simple average | 3,31 | **3,27** | **8,50** | 8,71 |
+| Persistence | 4,23 | 4,23 | 9,49 | 9,49 |
+
+- `log_full` unggul `-0,04` MAE di `val` tetapi kalah `+0,21` di OOD; seluruh CI vs `e5_last` melewati nol, jadi selisihnya **tidak signifikan**.
+- `log_tgt` avg `12,49` karena Ridge berekstrapolasi (`max 16.282`); `avg_nonlinear` `9,07`, tetap signifikan lebih buruk dari `e5_last` (`+0,574` [+0,128; +1,268]).
+- Segmen `≥100`: `e5_last` `66,14` vs `log_full` `71,79`. `log_full` hanya menang di `<100` (`5,31` vs `5,40`), `normal` (`3,68` vs `3,71`), dan `transition` (`11,93` vs `12,25`).
+- Faktor smearing `0,994–1,011` dan perubahan MAE ≤ `0,15`; retransformasi bukan penyebab utama.
+- Detail: `experiments/experiment7/laporan.md`.
+
+---
+
+## 11. Catatan
+
+- **Sumber angka**: `e1`–`e4` pada `val` memakai output notebook `cuML` GPU (`experiment1..4.ipynb`); `OOD` memakai `ood_benchmark.ipynb`; `e5` dan `e6` memakai CSV di `experiments/experiment{5,6}/metrics/`; `e7` memakai output `experiments/experiment7/experiment7.ipynb` (artefak run Colab di Google Drive).
 - **Selisih figur evaluasi**: evaluasi ulang dari artefak `.pkl` pada `experiments/progress_figures/metrics.csv` berbeda tipis (`±0,01–0,06` pada `e3`/`e4` `xRFM`) akibat perbedaan serialisasi antar-run.
 - **Artefak besar**: model `.pkl` berukuran `>100 MB` (termasuk `best_rf_model_e4.pkl`) masuk `.gitignore` sehingga tidak tersimpan di remote Git.

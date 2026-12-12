@@ -1,0 +1,13 @@
+arm,model,n_train,n_features,target_mean,target_std,seconds
+e5_last,ridge,38161,34,0.001,7.0419,0.0
+e5_last,rf,38161,34,0.001,7.0419,10.0
+e5_last,xgb,38161,34,0.001,7.0419,4.4
+e5_last,xrfm,38161,34,0.001,7.0419,21.6
+log_tgt,ridge,38161,34,0.0,0.2777,0.0
+log_tgt,rf,38161,34,0.0,0.2777,5.6
+log_tgt,xgb,38161,34,0.0,0.2777,6.3
+log_tgt,xrfm,38161,34,0.0,0.2777,21.4
+log_full,ridge,38161,34,0.0,0.2777,0.3
+log_full,rf,38161,34,0.0,0.2777,5.6
+log_full,xgb,38161,34,0.0,0.2777,6.2
+log_full,xrfm,38161,34,0.0,0.2777,21.7
