@@ -1,6 +1,6 @@
 # Prediksi Konsentrasi PM2.5 Harian (`t+1`) Lintas 31 Kota Indonesia
 
-**Hasil Deploy Bisa Diakses Melalui : ** https://pm25prediction.streamlit.app/
+**Hasil Deploy Bisa Diakses Melalui :** https://pm25prediction.streamlit.app/
 
 
 Prediksi rata-rata PM2.5 harian satu hari ke depan (`t+1`) pada 31 kota di Indonesia menggunakan pendekatan *tabular classical machine learning* dengan disiplin *strict anti-leakage* serta evaluasi ketahanan terhadap *distribution drift* ekstrem akibat kebakaran hutan dan lahan (karhutla) 2026.
