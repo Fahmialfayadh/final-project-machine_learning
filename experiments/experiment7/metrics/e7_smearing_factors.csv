@@ -1,0 +1,9 @@
+arm,model,n_oof,residual_mean,residual_std,smear_factor
+log_tgt,ridge,30504,-0.0217,0.2501,1.0114
+log_tgt,rf,30504,-0.0187,0.2164,1.0052
+log_tgt,xgb,30504,-0.0187,0.2142,1.0048
+log_tgt,xrfm,30504,-0.0157,0.2228,1.0096
+log_full,ridge,30504,-0.0298,0.2143,0.9937
+log_full,rf,30504,-0.0236,0.2121,0.9993
+log_full,xgb,30504,-0.0256,0.2097,0.9969
+log_full,xrfm,30504,-0.0238,0.214,0.9994
